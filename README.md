@@ -2,7 +2,7 @@
 
 Le site raconte une descente au scroll en 7 écrans, de la surface jusqu'aux rochers des profondeurs. Il n'utilise ni 3D ni bibliothèque : tout tient dans un seul canvas WebGL2 (`js/main.js` et `js/shaders.js`).
 
-- Les vidéos sont légères (environ 4 Mo pour l'ensemble). Elles sont encodées en niveaux de gris et recolorées en direct dans la palette : #010310, #081675, #0021FF, #86ACFF, #FF00F6, #B2FF00.
+- Les vidéos sont légères (environ 5,5 Mo pour l'ensemble) et gardent leurs couleurs d'origine.
 - Seules les vidéos de l'écran en cours sont lues ; les autres sont mises en pause.
 - Si la machine peine, la résolution s'adapte automatiquement.
 - Le menu est volontairement inactif. Son verre liquide est rendu dans le shader final.

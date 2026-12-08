@@ -1,7 +1,7 @@
 # Crédits et licences
 
 ## Vidéos — licence Pexels
-Toutes les vidéos viennent de Pexels (https://www.pexels.com/license/). Cette licence autorise un usage gratuit, commercial compris, et la modification, sans attribution obligatoire. Les vidéos ont été recadrées, raccourcies, converties en niveaux de gris, puis recolorées en temps réel dans la palette du site : elles ne sont jamais montrées telles quelles.
+Toutes les vidéos viennent de Pexels (https://www.pexels.com/license/). Cette licence autorise un usage gratuit, commercial compris, et la modification, sans attribution obligatoire. Les vidéos ont été recadrées, raccourcies, mises en boucle et fortement compressées. Elles gardent leurs couleurs d'origine ; seule leur luminosité est ajustée selon la profondeur.
 
 | Fichier du site | Vidéo source Pexels | Usage |
 |---|---|---|
@@ -18,10 +18,8 @@ Inter, de Rasmus Andersson et The Inter Project Authors, sous licence SIL Open F
 ## Éléments créés pour ce projet
 Les éléments suivants sont originaux et dessinés par le code :
 - logo provisoire ;
-- titre ;
 - billet ;
 - raies manta en silhouette ;
-- poissons lumineux ;
 - rochers ;
 - surface de l'eau et ondulations.
 

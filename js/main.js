@@ -1,7 +1,7 @@
 // Planète Océan — V2
 // Un seul canvas WebGL2. Les vidéos (licence Pexels) sont décodées en niveaux de gris puis
 // recolorées dans la palette par les shaders. Le scroll natif pilote une timeline de 7 écrans.
-import * as S from './shaders.js?v=3';
+import * as S from './shaders.js?v=4';
 
 const $ = (q) => document.querySelector(q);
 const canvas = $('#gl');
@@ -60,7 +60,6 @@ const prg = {
   ripple: program(S.quadVS, S.rippleFS), text: program(S.quadVS, S.textFS), manta: program(S.quadVS, S.mantaFS),
   rock: program(S.quadVS, S.rockFS), ticket: program(S.ticketVS, S.ticketFS), glint: program(S.quadVS, S.glintFS),
   final: program(S.quadVS, S.finalFS), ocean: program(S.quadVS, S.oceanFS),
-  fish: program(S.fishVS, S.fishFS, ['aPos', 'aFish', 'aFish2']),
   dust: program(S.dustVS, S.dustFS, ['aP']),
 };
 
@@ -119,7 +118,7 @@ const OC = {
   sunDir: (() => { const v = [0.52, 0.36, -0.78], l = Math.hypot(...v); return v.map((x) => x / l); })(),
   top: scl(lin(hex('#6782f7')), 1.3), wmid: scl(lin(hex('#172ef5')), 0.7), bot: scl(lin(hex('#0b1670')), 0.5),
 };
-const CAM = { h: 1.55, pitch: -0.075, tanF: Math.tan(25 * Math.PI / 180) };
+const CAM = { h: 1.55, pitch: -0.035, tanF: Math.tan(25 * Math.PI / 180) };
 function renderOcean() {
   gl.bindFramebuffer(gl.FRAMEBUFFER, oc.f);
   gl.viewport(0, 0, oc.w, oc.h); gl.disable(gl.BLEND);
@@ -193,7 +192,7 @@ const EXT = probe.canPlayType('video/mp4; codecs="avc1.4D401F"') ? 'mp4' : 'webm
 for (const [name, v] of Object.entries(VIDS)) {
   v.name = name; v.ready = false; v.fresh = false; v.loaded = false; v.w = 16; v.h = 9;
   v.tex = makeTex(v.mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR, gl.CLAMP_TO_EDGE);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 1, 1, 0, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(1));
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
   const el = document.createElement('video');
   el.muted = true; el.loop = true; el.playsInline = true; el.preload = 'auto'; el.crossOrigin = 'anonymous';
   el.setAttribute('muted', ''); el.setAttribute('playsinline', '');
@@ -213,7 +212,7 @@ function manageVideos(s) {
     if (on && v.ready && (v.fresh || !v.el.requestVideoFrameCallback) && v.el.readyState >= 2) {
       gl.bindTexture(gl.TEXTURE_2D, v.tex);
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, v.el);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v.el);
       if (v.mip) gl.generateMipmap(gl.TEXTURE_2D);
       v.fresh = false;
     }
@@ -313,59 +312,6 @@ function buildTexts() {
   TX.t4b = textBlock({ text: 'Un voyage spectaculaire à 360°', weight: 700, size: s4, maxW: m4 });
   TX.t5 = textBlock({ text: 'Des effets scénographiques renforçant l’immersion', weight: 700, size: fitSize([[1400, 64], [900, 56], [600, 40], [0, 32]]), maxW: narrow ? W * 0.8 : Math.min(W * 0.5, 720) });
   TX.ticket = ticketTexture();
-}
-
-// ------------------------------------------------------------------ poissons lumineux
-const NF = 44;
-const fishData = new Float32Array(NF * 8);
-const fish = [];
-for (let i = 0; i < NF; i++) fish.push({ x: Math.random(), y: Math.random() * 0.4, vx: 0, vy: 0, tx: 0, ty: 0, sz: 9 + Math.random() * 9, ph: Math.random() * 6.28, col: Math.random() < 0.6 ? 0 : (Math.random() < 0.7 ? 1 : 2), sp: 70 + Math.random() * 70, t: 0, init: false });
-const fishBuf = gl.createBuffer();
-gl.bindBuffer(gl.ARRAY_BUFFER, fishBuf); gl.bufferData(gl.ARRAY_BUFFER, fishData.byteLength, gl.DYNAMIC_DRAW);
-function fishVao(offset) {
-  const v = gl.createVertexArray(); gl.bindVertexArray(v);
-  gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  gl.bindBuffer(gl.ARRAY_BUFFER, fishBuf);
-  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, offset); gl.vertexAttribDivisor(1, 1);
-  gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 32, offset + 16); gl.vertexAttribDivisor(2, 1);
-  return v;
-}
-const fishVaoBack = fishVao(0), fishVaoFront = fishVao((NF / 2) * 32);
-function pickTarget(f) {
-  // zones d'algues : bas et côtés de l'écran
-  const r = Math.random();
-  if (r < 0.5) { f.tx = Math.random() * W; f.ty = H * (0.04 + Math.random() * 0.3); }
-  else if (r < 0.75) { f.tx = W * (0.02 + Math.random() * 0.2); f.ty = H * (0.1 + Math.random() * 0.75); }
-  else { f.tx = W * (0.78 + Math.random() * 0.2); f.ty = H * (0.1 + Math.random() * 0.75); }
-}
-function updateFish(dt, time, camDy, flee, mouse) {
-  for (let i = 0; i < NF; i++) {
-    const f = fish[i];
-    if (!f.init) { f.init = true; pickTarget(f); f.x = f.tx; f.y = f.ty - H * 0.5; }
-    f.y += camDy; f.ty += camDy;
-    let ax = f.tx - f.x, ay = f.ty - f.y; const d = Math.hypot(ax, ay) + 1e-3;
-    if (d < 40 || f.ty > H * 1.4 || Math.random() < dt * 0.08) pickTarget(f);
-    ax /= d; ay /= d;
-    // nage frétillante
-    ax += Math.sin(time * 2.3 + f.ph) * 0.6; ay += Math.cos(time * 1.7 + f.ph * 1.3) * 0.6;
-    let spd = f.sp;
-    if (flee.w > 0) {  // fuite vers l'extérieur
-      const dx = f.x - flee.x, dy = f.y - flee.y, dd = Math.hypot(dx, dy) + 1e-3;
-      ax += (dx / dd) * 6 * flee.w; ay += (dy / dd) * 6 * flee.w; spd *= 1 + 3 * flee.w;
-    }
-    if (mouse.on) {
-      const dx = f.x - mouse.x, dy = f.y - mouse.y, dd = Math.hypot(dx, dy) + 1e-3;
-      if (dd < 140) { const k = (1 - dd / 140) * 8; ax += (dx / dd) * k; ay += (dy / dd) * k; spd *= 1 + (1 - dd / 140) * 2; }
-    }
-    const al = Math.hypot(ax, ay) + 1e-3;
-    const k = 1 - Math.exp(-dt * 3);
-    f.vx = lerp(f.vx, (ax / al) * spd, k); f.vy = lerp(f.vy, (ay / al) * spd, k);
-    f.x += f.vx * dt; f.y += f.vy * dt;
-    const o = i * 8;
-    fishData[o] = f.x * RS; fishData[o + 1] = f.y * RS; fishData[o + 2] = f.vx; fishData[o + 3] = f.vy;
-    fishData[o + 4] = f.sz * RS; fishData[o + 5] = f.ph; fishData[o + 6] = f.col; fishData[o + 7] = 1;
-  }
-  gl.bindBuffer(gl.ARRAY_BUFFER, fishBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, fishData);
 }
 
 // ------------------------------------------------------------------ particules (neige marine, plancton)
@@ -472,8 +418,8 @@ function frame(now) {
 
   // écran 1 : la caméra s'approche de l'eau, puis la ligne d'eau traverse l'objectif
   const descend = ss(0.08, 0.8, s);
-  CAM.h = lerp(1.55, 0.16, descend) + (REDUCED ? 0 : Math.sin(time * 0.6) * 0.035 * (1 - descend));
-  CAM.pitch = lerp(-0.075, -0.03, descend);
+  CAM.h = lerp(1.55, 0.16, descend) + (REDUCED ? 0 : Math.sin(time * 0.6) * 0.04 * (1 - descend));
+  CAM.pitch = lerp(-0.035, -0.02, descend);
   if (s < 1.35) { stepRipple(); renderOcean(); }
   gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFbo);
   gl.viewport(0, 0, CW, CH);
@@ -496,7 +442,7 @@ function frame(now) {
     drawLayer(V.reef.tex, G.reef, {
       cx: W / 2, cy: H / 2 + sink * H * 0.35, w: W * 1.1, h: H * (1.12 + sink * 0.75),
       uv: cover(vidAspect(V.reef), W * 1.1, H * (1.12 + sink * 0.75), 1.0, 0.5, 0.62),
-      lv: [0.05 + sink * 0.1, lerp(0.7, 1.45, sink), lerp(0.85, 1.6, sink)], opacity: op, lod: sink * 3.2, warp: 1.2,
+      lv: [0.04 + sink * 0.1, lerp(0.95, 1.45, sink), lerp(1.0, 1.6, sink)], opacity: op, lod: sink * 3.2, warp: 1.2,
       glow: 0.22 * (1 - sink),
     });
   }
@@ -521,17 +467,7 @@ function frame(now) {
     }
   }
 
-  // ---------------- poissons (derrière les algues)
-  const fishVis = win(1.1, 1.55, 3.3, 3.9, s);
   const echoAge = time - echoT;
-  const flee = { x: W * 0.5, y: H * 0.5, w: echoAge < 2.6 ? Math.sin(Math.PI * clamp(echoAge / 2.6)) : 0 };
-  if (fishVis > 0) updateFish(dt, time, ds * H * 0.9, flee, mouse);
-  const drawFish = (vao) => {
-    if (fishVis <= 0) return;
-    prg.fish.use().f('uRes', CW, CH).f('uTime', time).f('uOpacity', fishVis);
-    gl.bindVertexArray(vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, NF / 2); gl.bindVertexArray(quadVao);
-  };
-  drawFish(fishVaoBack);
 
   // ---------------- algues magenta (écran 2) : entrent par le bas et par les côtés
   const enter = ss(1.0, 1.75, s);
@@ -568,7 +504,6 @@ function frame(now) {
     const y = H * 0.5 - (t.h - t.pad * 2) / 2 - ss(2.3, 2.9, s) * H * 0.5;
     drawText(t, { x: W / 2 - (t.w - t.pad * 2) / 2, y, opacity: op, reveal: rv, glow: 0.35 + (echoAge < 1.5 ? (1 - echoAge / 1.5) : 0), glowCol: C.mag });
   }
-  drawFish(fishVaoFront);
 
   // ---------------- écran 3 : branche et hippocampe à droite, texte en parallaxe à gauche
   const sea = win(3.05, 3.6, 4.45, 4.95, s);
@@ -729,18 +664,18 @@ function frame(now) {
   // ---------------- neige marine et plancton (le mouvement vertical traduit la descente)
   {
     const p = prg.dust.use();
-    p.f('uRes', CW, CH).f('uTime', time).f('uCam', s).f('uSize', RS).f('uOpacity', ss(0.6, 1.2, s) * (0.5 + 0.5 * light) * (1 - ss(9.2, 10, s) * 0.7)).f('uLime', 0.04 + win(4.5, 5, 6, 6.4, s) * 0.3);
+    p.f('uRes', CW, CH).f('uTime', time).f('uCam', s).f('uSize', RS).f('uOpacity', ss(0.6, 1.2, s) * (0.5 + 0.5 * light) * (1 - ss(9.2, 10, s) * 0.7)).f('uLime', 0.0);
     gl.bindVertexArray(dustVao); gl.drawArrays(gl.POINTS, 0, ND); gl.bindVertexArray(quadVao);
   }
 
   // ---------------- surface de l'eau (écran 1) et ligne d'eau (transition 1/2)
   const dive = ss(0.5, 1.3, s);
-  if (s < 1.35 && TX.title) {
+  if (s < 1.35) {
     const line = lerp(-0.12, 1.15, dive);
     const p = prg.surface.use();
     p.f('uRect', 0, 0, 1, 1).f('uRot', 0, 0, 0).f('uRes', CW, CH).f('uTime', time).f('uLine', line)
       .f('uCam', CAM.h, CAM.pitch, CAM.tanF, W / H).f('uRippleTexel', rip ? 1 / rip.w : 0, rip ? 1 / rip.h : 0);
-    p.tex('uOcean', 0, oc.col).tex('uData', 1, oc.dat).tex('uText', 2, TX.title).tex('uRipple', 3, rip ? rip.a.t : blackTex);
+    p.tex('uOcean', 0, oc.col).tex('uData', 1, oc.dat).tex('uRipple', 2, rip ? rip.a.t : blackTex);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
   }
 

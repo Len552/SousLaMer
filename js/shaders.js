@@ -110,10 +110,11 @@ void main(){
   vec2 tuv = uUV.xy + uv * uUV.zw;
   // miroir pour les répétitions (forêt)
   tuv = abs(mod(tuv + 1.0, 2.0) - 1.0);
-  float l = textureLod(uTex, vec2(tuv.x, 1.0-tuv.y), uLod).r;
-  float lr = clamp((l - uLv.x)/(uLv.y - uLv.x), 0.0, 1.0);
-  lr = pow(lr, uLv.z);
-  vec3 col = gmap(lr);
+  // couleurs d'origine de la vidéo, seulement ajustées en niveaux (la lumière baisse avec la profondeur)
+  vec3 src = textureLod(uTex, vec2(tuv.x, 1.0-tuv.y), uLod).rgb;
+  float l = dot(src, vec3(0.2126, 0.7152, 0.0722));
+  vec3 col = pow(clamp((src - uLv.x)/(uLv.y - uLv.x), 0.0, 1.0), vec3(uLv.z));
+  float lr = dot(col, vec3(0.2126, 0.7152, 0.0722));
   // écho : anneau lumineux qui parcourt les ramifications
   if(uEcho.w > 0.0){
     float er = length((s - uEcho.xy)*vec2(asp,1.0));
@@ -233,7 +234,7 @@ void main(){
 export const surfaceFS = /* glsl */`#version 300 es
 ${common}
 in vec2 vUv; in vec2 vScr; out vec4 o;
-uniform sampler2D uOcean, uData, uText, uRipple;
+uniform sampler2D uOcean, uData, uRipple;
 uniform vec2 uRes, uRippleTexel; uniform float uTime, uLine;
 uniform vec4 uCam;   // hauteur, tangage, tan(fov/2), aspect
 void main(){
@@ -263,22 +264,6 @@ void main(){
   vec4 dat = texture(uData, su);
   // lumière accrochée par les ondulations
   col += vec3(0.85, 0.9, 1.0) * clamp(dot(rg, vec2(-0.35, 0.95))*1.2, -0.08, 0.35);
-  // texte immergé : lu à travers la surface, réfracté par la houle, contours qui ondulent
-  // normale lissée (mip) : la réfraction déforme les contours en douceur, comme à travers l'eau
-  vec4 datS = textureLod(uData, su, 3.0);
-  vec2 nS = (datS.xy*2.0 - 1.0);
-  vec2 n = mix(nS, dat.xy*2.0 - 1.0, 0.25) + vec2(rg.x, -rg.y)*1.6;
-  vec2 tu = s + vec2(n.x, -n.y)*0.022
-          + vec2(sin(s.y*9.0 + uTime*0.7), cos(s.x*6.0 + uTime*0.55))*0.0022;
-  float tx = textureLod(uText, vec2(tu.x, 1.0-tu.y), 0.6).a;
-  float tb = textureLod(uText, vec2(tu.x, 1.0-tu.y), 3.0).a;
-  float k = datS.z * (0.85 + 0.15*sin(uTime*0.5 + s.x*1.7));
-  // le texte se devine : la lumière remonte à travers l'eau, teintée et adoucie
-  vec3 tint = vec3(0.70, 0.82, 1.0);
-  float ta = clamp(tx*0.8 + tb*0.2, 0.0, 1.0) * clamp(k*1.25, 0.0, 0.92);
-  col = mix(col, col*0.45 + tint*0.85, ta);
-  // reflets de surface qui passent par-dessus le texte
-  col += vec3(1.0) * max(dat.x - 0.62, 0.0) * ta * 0.6;
   // ménisque : la découpe nette de la ligne d'eau
   float dl = s.y - lineY;
   float rim = exp(-pow(dl/0.0025,2.0));
@@ -375,48 +360,13 @@ void main(){
   vec2 g = q*vec2(9.0, 9.0); vec2 gi = floor(g); vec2 gf = fract(g)-0.5;
   float hh = hash(gi);
   if(hh > 0.82 && dWing < -0.03) spots = smoothstep(0.22, 0.0, length(gf)) ;
-  col += mix(MIST, LIME, step(0.93,hh)) * spots * 0.9;
+  col += vec3(0.0) * spots;
   col = mix(col, uFogCol, uFog);
   a *= uOpacity;
   o = vec4(col*a, a);
 }`;
 
-// ---------------------------------------------------------------- poissons et plancton lumineux (instanciés)
-export const fishVS = /* glsl */`#version 300 es
-in vec2 aPos; in vec4 aFish; in vec4 aFish2;   // pos.xy (px), dir.xy ; taille, phase, couleur, alpha
-uniform vec2 uRes;
-out vec2 vUv; out vec4 vF;
-void main(){
-  vUv = aPos;
-  vec2 dir = normalize(aFish.zw + vec2(1e-5));
-  vec2 nrm = vec2(-dir.y, dir.x);
-  vec2 l = (aPos - 0.5) * vec2(2.6, 1.3) * aFish2.x;
-  vec2 p = aFish.xy + dir*l.x + nrm*l.y;
-  vF = aFish2;
-  gl_Position = vec4(p/uRes*2.0-1.0, 0.0, 1.0);
-}`;
-export const fishFS = /* glsl */`#version 300 es
-${common}
-in vec2 vUv; in vec4 vF; out vec4 o;
-uniform float uTime, uOpacity;
-void main(){
-  vec2 q = (vUv - 0.5) * vec2(2.6, 1.3);     // x vers la tête
-  float wag = sin(uTime*9.0 + vF.y) * 0.12 * smoothstep(0.2,-0.9,q.x);
-  q.y -= wag;
-  float body = length(q*vec2(0.85, 2.4)) - 0.5;
-  vec2 tq = q - vec2(-0.78, 0.0);
-  float tail = max(abs(tq.y) - (-tq.x)*0.9 - 0.02, max(tq.x - 0.12, -tq.x - 0.35));
-  float d = min(body, tail);
-  float core = smoothstep(0.03, -0.03, d);
-  float glow = exp(-max(d,0.0)*7.0) * 0.45;
-  vec3 c = vF.z < 0.5 ? LIME : (vF.z < 1.5 ? MIST : MAG);
-  float eye = smoothstep(0.06, 0.03, length(q - vec2(0.33, 0.05)));
-  vec3 col = c * (core*0.9 + glow) + vec3(1.0)*core*0.25*smoothstep(0.0,0.4,q.x);
-  col *= 1.0 - eye*0.8;
-  float a = (core*0.95 + glow*0.6) * vF.w * uOpacity;
-  o = vec4(col*vF.w*uOpacity, a);
-}`;
-
+// ---------------------------------------------------------------- plancton lumineux (points)
 export const dustVS = /* glsl */`#version 300 es
 in vec4 aP;   // x, y (0..1), profondeur z (0..1), graine
 uniform vec2 uRes; uniform float uTime, uCam, uSize;

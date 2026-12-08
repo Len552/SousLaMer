@@ -59,7 +59,7 @@ const prg = {
   bg: program(S.quadVS, S.bgFS), layer: program(S.quadVS, S.layerFS), surface: program(S.quadVS, S.surfaceFS),
   ripple: program(S.quadVS, S.rippleFS), text: program(S.quadVS, S.textFS), manta: program(S.quadVS, S.mantaFS),
   rock: program(S.quadVS, S.rockFS), ticket: program(S.ticketVS, S.ticketFS), glint: program(S.quadVS, S.glintFS),
-  final: program(S.quadVS, S.finalFS),
+  final: program(S.quadVS, S.finalFS), ocean: program(S.quadVS, S.oceanFS),
   fish: program(S.fishVS, S.fishFS, ['aPos', 'aFish', 'aFish2']),
   dust: program(S.dustVS, S.dustFS, ['aP']),
 };
@@ -88,9 +88,59 @@ function resize() {
   gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFbo);
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sceneTex, 0);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  initOcean();
   initRipple();
   if (fontsReady) buildTexts();
   measurePill();
+}
+
+// ------------------------------------------------------------------ océan de l'écran 1 : rendu en sous-résolution (couleur + données)
+let oc = null;
+function initOcean() {
+  const k = 0.62;
+  const w = Math.max(2, Math.round(CW * k)), h = Math.max(2, Math.round(CH * k));
+  if (!oc) { oc = { col: makeTex(), dat: makeTex(), f: gl.createFramebuffer() }; }
+  oc.w = w; oc.h = h;
+  gl.bindTexture(gl.TEXTURE_2D, oc.dat); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  for (const t of [oc.col, oc.dat]) { gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); }
+  gl.bindTexture(gl.TEXTURE_2D, oc.dat); gl.generateMipmap(gl.TEXTURE_2D);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, oc.f);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, oc.col, 0);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, oc.dat, 0);
+  gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+}
+const lin = (c) => c.map((v) => Math.pow(v, 2.2));
+const linMix = (a, b, t) => lin(a).map((v, i) => v + (lin(b)[i] - v) * t);
+const scl = (c, k) => c.map((v) => v * k);
+const OC = {
+  zen: scl(lin(hex('#0920f5')), 0.62), mid: scl(linMix(hex('#172ef5'), hex('#445ef6'), 0.5), 0.95),
+  hor: linMix(hex('#8eabf9'), [1, 1, 1], 0.12), sun: lin(hex('#f2f5ff')),
+  sunDir: (() => { const v = [0.52, 0.36, -0.78], l = Math.hypot(...v); return v.map((x) => x / l); })(),
+  top: scl(lin(hex('#6782f7')), 1.3), wmid: scl(lin(hex('#172ef5')), 0.7), bot: scl(lin(hex('#0b1670')), 0.5),
+};
+const CAM = { h: 1.55, pitch: -0.075, tanF: Math.tan(25 * Math.PI / 180) };
+function renderOcean() {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, oc.f);
+  gl.viewport(0, 0, oc.w, oc.h); gl.disable(gl.BLEND);
+  const p = prg.ocean.use();
+  p.f('uRect', 0, 0, 1, 1).f('uRot', 0, 0, 0).f('uRes', oc.w, oc.h).f('uTime', time)
+    .f('uCamH', CAM.h).f('uPitch', CAM.pitch).f('uTanF', CAM.tanF).f('uAsp', W / H)
+    .f('uSkyZen', ...OC.zen).f('uSkyMid', ...OC.mid).f('uSkyHor', ...OC.hor).f('uSunCol', ...OC.sun).f('uSunDir', ...OC.sunDir)
+    .f('uColTop', ...OC.top).f('uColMid', ...OC.wmid).f('uColBot', ...OC.bot);
+  gl.drawArrays(gl.TRIANGLES, 0, 6);
+  gl.bindTexture(gl.TEXTURE_2D, oc.dat); gl.generateMipmap(gl.TEXTURE_2D);
+}
+// point de la mer sous un pixel de l'écran (pour les ondulations en perspective)
+function seaPoint(sx, sy) {
+  const nx = sx * 2 - 1, ny = sy * 2 - 1;
+  let x = nx * CAM.tanF * (W / H), y = ny * CAM.tanF, z = -1;
+  const cp = Math.cos(CAM.pitch), sp = Math.sin(CAM.pitch);
+  const ry = y * cp - z * sp, rz = y * sp + z * cp;
+  if (ry > -0.004) return null;
+  const t = CAM.h / -ry;
+  const u = (x * t) / 24 + 0.5, v = (-(rz * t) - 1) / 24;
+  return u > 0 && u < 1 && v > 0 && v < 1 ? [u, v, t] : null;
 }
 
 // ------------------------------------------------------------------ ondulations (écran 1)
@@ -99,7 +149,7 @@ const hasFloat = !!gl.getExtension('EXT_color_buffer_float');
 gl.getExtension('OES_texture_float_linear');
 function initRipple() {
   if (!hasFloat) { rip = null; return; }
-  const rw = Math.round(clamp(W / 4, 128, 384)), rh = Math.round(rw * H / W);
+  const rw = 256, rh = 256;
   if (rip && rip.w === rw && rip.h === rh) return;
   const mk = () => {
     const t = makeTex(); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, rw, rh, 0, gl.RGBA, gl.HALF_FLOAT, null);
@@ -117,7 +167,7 @@ function stepRipple() {
   if (!rip) return;
   gl.viewport(0, 0, rip.w, rip.h); gl.disable(gl.BLEND);
   const p = prg.ripple.use();
-  p.f('uRect', 0, 0, 1, 1).f('uRot', 0, 0, 0).f('uRes', rip.w, rip.h).f('uTexel', 1 / rip.w, 1 / rip.h).f('uAsp', W / H, 1);
+  p.f('uRect', 0, 0, 1, 1).f('uRot', 0, 0, 0).f('uRes', rip.w, rip.h).f('uTexel', 1 / rip.w, 1 / rip.h).f('uAsp', 1, 1);
   for (let k = 0; k < 2; k++) {
     const d = drops.shift();
     p.f('uDrop', d ? d[0] : 0, d ? d[1] : 0, d ? d[2] : 0, d ? d[3] : 0);
@@ -211,7 +261,7 @@ function titleTexture() {
   c.font = `700 ${size}px Inter`; if ('letterSpacing' in c) c.letterSpacing = `${-0.03 * size}px`;
   let tw = c.measureText('PLANÈTE OCÉAN').width;
   if (tw > W * 0.9) { const k = (W * 0.9) / tw; c.font = `700 ${Math.floor(size * k / 4) * 4}px Inter`; }
-  const cy = H * 0.5;
+  const cy = H * 0.64;
   c.fillText('PLANÈTE OCÉAN', W / 2, cy - sub * 0.6);
   c.font = `300 ${sub}px Inter`; if ('letterSpacing' in c) c.letterSpacing = `${0.02 * sub}px`;
   c.fillText("plongez dans l'expérience", W / 2, cy + size * 0.5 + sub * 0.9);
@@ -333,11 +383,12 @@ addEventListener('pointermove', (e) => {
   mouse.x = e.clientX; mouse.y = H - e.clientY; mouse.on = true;
   const dx = mouse.x - mouse.px, dy = mouse.y - mouse.py, d = Math.hypot(dx, dy);
   if (d > 6 && curS < 1.2) {
-    drops.push([mouse.x / W, mouse.y / H, 0.03, clamp(d / 220, 0.06, 0.4) * (mouse.px < -1e3 ? 0 : 1)]);
+    const q = seaPoint(mouse.x / W, mouse.y / H);
+    if (q && mouse.px > -1e3) drops.push([q[0], q[1], clamp(0.012 + q[2] * 0.0012, 0.012, 0.03), clamp(d / 260, 0.05, 0.35)]);
     mouse.px = mouse.x; mouse.py = mouse.y;
   }
 }, { passive: true });
-addEventListener('pointerdown', (e) => { if (curS < 1.2) drops.push([e.clientX / W, 1 - e.clientY / H, 0.05, 1.0]); }, { passive: true });
+addEventListener('pointerdown', (e) => { const q = curS < 1.2 && seaPoint(e.clientX / W, 1 - e.clientY / H); if (q) drops.push([q[0], q[1], 0.03, 0.9]); }, { passive: true });
 document.addEventListener('pointerleave', () => { mouse.on = false; });
 let ticketHit = false;
 addEventListener('click', () => { if (ticketHit) $('#infos').scrollIntoView({ behavior: 'smooth' }); });
@@ -419,7 +470,11 @@ function frame(now) {
   hint.classList.toggle('off', s > 0.08);
   infos.classList.toggle('in', s > 9.25);
 
-  if (s < 1.35) stepRipple();
+  // écran 1 : la caméra s'approche de l'eau, puis la ligne d'eau traverse l'objectif
+  const descend = ss(0.08, 0.8, s);
+  CAM.h = lerp(1.55, 0.16, descend) + (REDUCED ? 0 : Math.sin(time * 0.6) * 0.035 * (1 - descend));
+  CAM.pitch = lerp(-0.075, -0.03, descend);
+  if (s < 1.35) { stepRipple(); renderOcean(); }
   gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFbo);
   gl.viewport(0, 0, CW, CH);
   gl.disable(gl.BLEND);
@@ -439,10 +494,10 @@ function frame(now) {
     const op = win(0.15, 0.4, 2.2, 2.9, s);
     const sink = ss(0.25, 2.6, s);
     drawLayer(V.reef.tex, G.reef, {
-      cx: W / 2, cy: H / 2 + sink * H * 0.35, w: W * 1.1, h: H * 1.9,
-      uv: cover(vidAspect(V.reef), W * 1.1, H * 1.9, 1.0, 0.5, 0.5),
-      lv: [0.05 + sink * 0.1, 0.95 + sink * 0.5, 1 + sink * 0.6], opacity: op, lod: sink * 3.2, warp: 1.2,
-      glow: 0.08 * (1 - sink),
+      cx: W / 2, cy: H / 2 + sink * H * 0.35, w: W * 1.1, h: H * (1.12 + sink * 0.75),
+      uv: cover(vidAspect(V.reef), W * 1.1, H * (1.12 + sink * 0.75), 1.0, 0.5, 0.62),
+      lv: [0.05 + sink * 0.1, lerp(0.7, 1.45, sink), lerp(0.85, 1.6, sink)], opacity: op, lod: sink * 3.2, warp: 1.2,
+      glow: 0.22 * (1 - sink),
     });
   }
 
@@ -679,13 +734,13 @@ function frame(now) {
   }
 
   // ---------------- surface de l'eau (écran 1) et ligne d'eau (transition 1/2)
-  const dive = ss(0.2, 1.25, s);
-  if (s < 1.4 && TX.title) {
+  const dive = ss(0.5, 1.3, s);
+  if (s < 1.35 && TX.title) {
     const line = lerp(-0.12, 1.15, dive);
     const p = prg.surface.use();
-    p.f('uRect', 0, 0, 1, 1).f('uRot', 0, 0, 0).f('uRes', CW, CH).f('uTime', time).f('uLine', line).f('uShift', dive * 0.45);
-    p.f('uRippleTexel', rip ? 1 / rip.w : 0, rip ? 1 / rip.h : 0);
-    p.tex('uText', 0, TX.title).tex('uRipple', 1, rip ? rip.a.t : blackTex);
+    p.f('uRect', 0, 0, 1, 1).f('uRot', 0, 0, 0).f('uRes', CW, CH).f('uTime', time).f('uLine', line)
+      .f('uCam', CAM.h, CAM.pitch, CAM.tanF, W / H).f('uRippleTexel', rip ? 1 / rip.w : 0, rip ? 1 / rip.h : 0);
+    p.tex('uOcean', 0, oc.col).tex('uData', 1, oc.dat).tex('uText', 2, TX.title).tex('uRipple', 3, rip ? rip.a.t : blackTex);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
   }
 
@@ -693,7 +748,7 @@ function frame(now) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.viewport(0, 0, CW, CH); gl.disable(gl.BLEND);
   const f = prg.final.use();
-  f.f('uRect', 0, 0, 1, 1).f('uRot', 0, 0, 0).f('uRes', CW, CH).f('uTime', time).f('uPill', ...pill).f('uPill2', 0, 0, 0, 0).f('uVig', 0.35 + depth * 0.5);
+  f.f('uRect', 0, 0, 1, 1).f('uRot', 0, 0, 0).f('uRes', CW, CH).f('uTime', time).f('uPill', ...pill).f('uPill2', 0, 0, 0, 0).f('uVig', lerp(0.12, 0.35, ss(0.6, 1.3, s)) + depth * 0.5);
   f.tex('uScene', 0, sceneTex);
   gl.drawArrays(gl.TRIANGLES, 0, 6);
   frames++;

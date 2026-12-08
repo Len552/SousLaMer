@@ -129,75 +129,160 @@ void main(){
   o = vec4(col*a, a);
 }`;
 
-// ---------------------------------------------------------------- surface (écran 1) + ligne d'eau (transition 1/2)
+// ---------------------------------------------------------------- océan vu de la surface (écran 1)
+// Houle physique (somme d'ondes à crêtes aiguës + dispersion), ciel, soleil, horizon.
+// Rendu en sous-résolution dans deux cibles : couleur (déjà tonemappée) + données (normale, transparence de l'eau).
+export const oceanFS = /* glsl */`#version 300 es
+precision highp float;
+in vec2 vUv; in vec2 vScr;
+layout(location=0) out vec4 o0;
+layout(location=1) out vec4 o1;
+uniform vec2 uRes; uniform float uTime, uCamH, uPitch, uTanF, uAsp;
+uniform vec3 uSkyZen, uSkyMid, uSkyHor, uSunCol, uSunDir, uColTop, uColMid, uColBot;
+float waves(vec2 p, int oct){
+  float h = 0., a = .30, f = .19, ang = .6, w = 0.;
+  for(int i = 0; i < 12; i++){
+    if(i >= oct) break;
+    vec2 d = vec2(cos(ang), sin(ang));
+    float x = dot(d, p) * f + uTime * sqrt(9.81 * f) * .62 + float(i) * 1.7;
+    float s = exp(sin(x) - 1.);
+    h += a * s; w += a;
+    p -= d * s * cos(x) * a * .9;
+    ang += 2.3999; f *= 1.64; a *= .62;
+  }
+  return h - w * .38;
+}
+vec3 waterNormal(vec2 p, float dist){
+  int oct = dist < 30. ? 11 : (dist < 90. ? 8 : 6);
+  float e = .012 + dist * .0018;
+  float hx = waves(p + vec2(e, 0.), oct) - waves(p - vec2(e, 0.), oct);
+  float hz = waves(p + vec2(0., e), oct) - waves(p - vec2(0., e), oct);
+  vec3 n = normalize(vec3(-hx, 2. * e, -hz));
+  return normalize(mix(n, vec3(0,1,0), smoothstep(60., 600., dist) * .65));
+}
+vec3 sky(vec3 rd){
+  float e = max(rd.y, 0.);
+  vec3 c = mix(uSkyHor, uSkyMid, smoothstep(0., .16, e));
+  c = mix(c, uSkyZen, smoothstep(.12, .75, e));
+  float sd = max(dot(rd, uSunDir), 0.);
+  c += uSunCol * (pow(sd, 6.) * .25 + pow(sd, 90.) * 1.2 + pow(sd, 2400.) * 30.);
+  c = mix(c, uSkyHor * 1.05, exp(-e * 60.) * .55);
+  return c;
+}
+vec3 neutral(vec3 color){
+  const float sc = 0.76; const float desat = 0.15;
+  float x = min(color.r, min(color.g, color.b));
+  float off = x < 0.08 ? x - 6.25 * x * x : 0.04;
+  color -= off;
+  float peak = max(color.r, max(color.g, color.b));
+  if (peak < sc) return color;
+  const float d = 1. - sc;
+  float np = 1. - d * d / (peak + d - sc);
+  color *= np / peak;
+  float g = 1. - 1. / (desat * (peak - np) + 1.);
+  return mix(color, np * vec3(1.), g);
+}
+void main(){
+  vec2 uv = vUv * 2. - 1.;
+  vec3 rd = normalize(vec3(uv.x * uTanF * uAsp, uv.y * uTanF, -1.));
+  float cp = cos(uPitch), sp = sin(uPitch);
+  rd = vec3(rd.x, rd.y * cp - rd.z * sp, rd.y * sp + rd.z * cp);
+  vec3 ro = vec3(0., uCamH, 0.);
+  vec3 col; vec4 data = vec4(.5, .5, 0., 0.);
+  if(rd.y >= -1e-4){
+    col = sky(rd);
+  } else {
+    float yTop = .55, yBot = -.45;
+    float t0 = max((yTop - ro.y) / rd.y, 0.), t1 = min((yBot - ro.y) / rd.y, 2200.);
+    float t = t0, dt = (t1 - t0) / 44., tPrev = t0;
+    for(int i = 0; i < 44; i++){
+      vec3 p = ro + rd * t;
+      if(p.y < waves(p.xz, t < 40. ? 7 : 5)) break;
+      tPrev = t; t += dt;
+    }
+    float a = tPrev, b = t;
+    for(int i = 0; i < 6; i++){
+      float m = .5 * (a + b); vec3 p = ro + rd * m;
+      if(p.y < waves(p.xz, 7)) b = m; else a = m;
+    }
+    t = .5 * (a + b);
+    vec3 p = ro + rd * t;
+    vec3 n = waterNormal(p.xz, t);
+    vec3 rf = reflect(rd, n); rf.y = abs(rf.y);
+    float fres = .02 + .98 * pow(1. - max(dot(n, -rd), 0.), 5.);
+    vec3 refl = sky(rf);
+    float h = p.y;
+    vec3 body = uColBot * .5 + uColMid * .12;
+    vec3 sss = uColTop * 1.25 * smoothstep(-.1, .45, h) * pow(max(dot(normalize(vec3(rd.x, 0., rd.z)), normalize(vec3(uSunDir.x, 0., uSunDir.z))), 0.), 2.);
+    vec3 refr = body + sss * .55;
+    col = mix(refr, refl, fres);
+    vec3 hv = normalize(uSunDir - rd);
+    float spec = pow(max(dot(n, hv), 0.), 1400.) * 14. + pow(max(dot(n, hv), 0.), 160.) * .25;
+    col += uSunCol * spec * (1. - smoothstep(200., 1500., t));
+    float haze = 1. - exp(-t * .0016);
+    col = mix(col, uSkyHor * .95, haze);
+    // données pour le texte immergé : normale de surface, transparence (1 - Fresnel), atténuation par la distance
+    data = vec4(n.x * .5 + .5, n.z * .5 + .5, (1. - fres) * exp(-t * .025) * (1. - haze), clamp(t / 60., 0., 1.));
+  }
+  col = neutral(col);
+  o0 = vec4(pow(max(col, 0.), vec3(1. / 2.2)), 1.);
+  o1 = data;
+}`;
+
+// ---------------------------------------------------------------- composition de la surface + ligne d'eau (transition 1/2)
 export const surfaceFS = /* glsl */`#version 300 es
 ${common}
 in vec2 vUv; in vec2 vScr; out vec4 o;
-uniform sampler2D uText, uRipple, uUnder;
-uniform vec2 uRes; uniform float uTime, uLine, uShift;
-uniform vec2 uRippleTexel;
-float H(vec2 p, float t){
-  // houle calme : somme de vagues directionnelles douces
-  float h = 0.0;
-  h += 0.50*sin(dot(p, vec2(0.8,0.6))*3.0 + t*0.55);
-  h += 0.32*sin(dot(p, vec2(-0.5,0.9))*4.7 + t*0.72);
-  h += 0.18*sin(dot(p, vec2(0.95,-0.3))*7.9 + t*1.05);
-  h += 0.10*sin(dot(p, vec2(0.2,1.0))*13.0 + t*1.4);
-  h += 0.35*(fbm(p*2.2 + vec2(t*0.05, t*0.08))-0.5);
-  return h;
-}
+uniform sampler2D uOcean, uData, uText, uRipple;
+uniform vec2 uRes, uRippleTexel; uniform float uTime, uLine;
+uniform vec4 uCam;   // hauteur, tangage, tan(fov/2), aspect
 void main(){
   vec2 s = vScr; float asp = uRes.x/uRes.y;
-  // ligne d'eau : au-dessus = surface vue d'en haut, au-dessous = monde immergé (calques dessinés avant)
   float lineY = uLine + 0.012*sin(s.x*asp*7.0 + uTime*1.6) + 0.006*sin(s.x*asp*17.0 - uTime*2.3);
   float above = smoothstep(lineY - 0.0015, lineY + 0.0015, s.y);
   if(above <= 0.0 && s.y < lineY - 0.09) discard;
-  vec2 ss = vec2(s.x, s.y - uShift);
-  // perspective douce : le haut de l'écran est plus lointain
-  float w = mix(0.9, 2.6, clamp(ss.y,0.0,1.3));
-  vec2 p = vec2((ss.x-0.5)*asp*w, ss.y*1.6 + ss.y*ss.y*1.1);
-  float t = uTime;
-  float e = 0.004;
-  float h0 = H(p,t);
-  vec2 g = vec2(H(p+vec2(e,0.0),t)-h0, H(p+vec2(0.0,e),t)-h0)/e;
-  g *= 0.028 / w;
-  // ondulations du curseur
-  vec2 ru = clamp(s, 0.0, 1.0);
-  float rl = texture(uRipple, ru - vec2(uRippleTexel.x,0.0)).r;
-  float rr = texture(uRipple, ru + vec2(uRippleTexel.x,0.0)).r;
-  float rb = texture(uRipple, ru - vec2(0.0,uRippleTexel.y)).r;
-  float rt = texture(uRipple, ru + vec2(0.0,uRippleTexel.y)).r;
-  vec2 rg = vec2(rr-rl, rt-rb) * 1.6;
-  vec2 n2 = g + rg;
-  vec3 N = normalize(vec3(-n2, 1.0));
-  // texte immergé : réfraction + lente oscillation
-  vec2 tu = s + N.xy*0.035 + vec2(sin(s.y*5.0+t*0.6), cos(s.x*4.0+t*0.5))*0.0035;
-  tu.y -= uShift*0.6;
-  vec4 tx = texture(uText, vec2(tu.x, 1.0-tu.y));
-  vec4 txb = textureLod(uText, vec2(tu.x, 1.0-tu.y), 3.0);
-  float caust = pow(clamp(1.0 - abs(noise(p*6.0 + N.xy*8.0 + t*0.3)-0.5)*3.0, 0.0, 1.0), 4.0);
-  // couleur de l'eau
-  float fres = 0.04 + 0.5*pow(clamp(ss.y,0.0,1.0),2.2);
-  vec3 deep = mix(NAVY, BLUE, clamp(0.35 + 0.5*ss.y + 0.35*N.x, 0.0, 1.0));
-  vec3 sky = mix(MIST, vec3(1.0), 0.15);
-  vec3 col = mix(deep, sky, fres*(0.6 + 0.4*N.y));
-  col += mix(BLUE, MIST, 0.5) * caust * 0.035;
-  // le texte sous l'eau : blanc teinté, transparent, adouci par la profondeur
-  float ta = tx.a * (0.78 + 0.1*sin(t*0.8 + s.x*3.0));
-  vec3 tcol = mix(MIST, vec3(1.0), 0.75) * (0.92 + 0.12*caust);
-  col = mix(col, tcol, ta*0.92);
-  col += MIST * txb.a * 0.18;
-  // reflets du soleil
-  vec3 L = normalize(vec3(0.25, 0.75, 0.6));
-  vec3 R = reflect(vec3(0.0,0.0,-1.0) + vec3(0.0, -0.6*ss.y, 0.0), N);
-  float spec = pow(max(dot(normalize(R), L), 0.0), 220.0);
-  float spark = step(0.86, noise(p*38.0 + t*0.9)) * pow(max(dot(normalize(R),L),0.0), 40.0);
-  col += vec3(1.0) * (spec*0.9 + spark*0.7);
+  // ondulations du curseur, calculées sur le plan de la mer (perspective correcte)
+  vec2 nd = s*2.0 - 1.0;
+  vec3 rd = normalize(vec3(nd.x*uCam.z*uCam.w, nd.y*uCam.z, -1.0));
+  float cp = cos(uCam.y), sp = sin(uCam.y);
+  rd = vec3(rd.x, rd.y*cp - rd.z*sp, rd.y*sp + rd.z*cp);
+  vec2 rg = vec2(0.0);
+  if(rd.y < -0.004 && uRippleTexel.x > 0.0){
+    float t = uCam.x / -rd.y;
+    vec2 P = rd.xz * t;
+    vec2 ru = vec2(P.x/24.0 + 0.5, (-P.y - 1.0)/24.0);
+    if(ru.x > 0.0 && ru.x < 1.0 && ru.y > 0.0 && ru.y < 1.0){
+      float l = texture(uRipple, ru - vec2(uRippleTexel.x,0.0)).r, r = texture(uRipple, ru + vec2(uRippleTexel.x,0.0)).r;
+      float b = texture(uRipple, ru - vec2(0.0,uRippleTexel.y)).r, u = texture(uRipple, ru + vec2(0.0,uRippleTexel.y)).r;
+      rg = vec2(r-l, u-b) * exp(-t*0.06);
+      rg *= smoothstep(0.0, 0.08, ru.x) * smoothstep(1.0, 0.92, ru.x) * smoothstep(1.0, 0.85, ru.y);
+    }
+  }
+  vec2 su = s + vec2(rg.x, -rg.y)*0.025;
+  vec3 col = texture(uOcean, su).rgb;
+  vec4 dat = texture(uData, su);
+  // lumière accrochée par les ondulations
+  col += vec3(0.85, 0.9, 1.0) * clamp(dot(rg, vec2(-0.35, 0.95))*1.2, -0.08, 0.35);
+  // texte immergé : lu à travers la surface, réfracté par la houle, contours qui ondulent
+  // normale lissée (mip) : la réfraction déforme les contours en douceur, comme à travers l'eau
+  vec4 datS = textureLod(uData, su, 3.0);
+  vec2 nS = (datS.xy*2.0 - 1.0);
+  vec2 n = mix(nS, dat.xy*2.0 - 1.0, 0.25) + vec2(rg.x, -rg.y)*1.6;
+  vec2 tu = s + vec2(n.x, -n.y)*0.022
+          + vec2(sin(s.y*9.0 + uTime*0.7), cos(s.x*6.0 + uTime*0.55))*0.0022;
+  float tx = textureLod(uText, vec2(tu.x, 1.0-tu.y), 0.6).a;
+  float tb = textureLod(uText, vec2(tu.x, 1.0-tu.y), 3.0).a;
+  float k = datS.z * (0.85 + 0.15*sin(uTime*0.5 + s.x*1.7));
+  // le texte se devine : la lumière remonte à travers l'eau, teintée et adoucie
+  vec3 tint = vec3(0.70, 0.82, 1.0);
+  float ta = clamp(tx*0.8 + tb*0.2, 0.0, 1.0) * clamp(k*1.25, 0.0, 0.92);
+  col = mix(col, col*0.45 + tint*0.85, ta);
+  // reflets de surface qui passent par-dessus le texte
+  col += vec3(1.0) * max(dat.x - 0.62, 0.0) * ta * 0.6;
   // ménisque : la découpe nette de la ligne d'eau
   float dl = s.y - lineY;
   float rim = exp(-pow(dl/0.0025,2.0));
-  float under = (1.0-above);
-  // juste sous la ligne : face inférieure de la surface, miroir argenté
+  float under = 1.0 - above;
   vec3 below = mix(MIST, vec3(1.0), 0.3) * exp(-(-dl)/0.03) * 0.55;
   vec3 c = col*above + below*under;
   c += vec3(1.0)*rim*0.9;
@@ -205,6 +290,7 @@ void main(){
   a = max(a, rim);
   o = vec4(c*a, a);
 }`;
+
 
 // ---------------------------------------------------------------- simulation d'ondulations
 export const rippleFS = /* glsl */`#version 300 es

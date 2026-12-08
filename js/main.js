@@ -1,7 +1,7 @@
 // Planète Océan — V2
 // Un seul canvas WebGL2. Les vidéos (licence Pexels) sont décodées en niveaux de gris puis
 // recolorées dans la palette par les shaders. Le scroll natif pilote une timeline de 7 écrans.
-import * as S from './shaders.js';
+import * as S from './shaders.js?v=3';
 
 const $ = (q) => document.querySelector(q);
 const canvas = $('#gl');

@@ -4,8 +4,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { worldVert, worldFrag } from './shaders.js?v=8';
-import { LU, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, TicketRocks, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=8';
+import { worldVert, worldFrag } from './shaders.js?v=9';
+import { LU, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, TicketRocks, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=9';
 
 const C = (h) => new THREE.Color(h);
 const P = {
@@ -145,7 +145,7 @@ export class World {
 
     // ---------- Espèces ----------
     this.clown = new Clownfish();
-    this.anemone = new Anemone({ count: mobile ? 1000 : 1700 });
+    this.anemone = new Anemone({ count: mobile ? 900 : 1400 });
     this.bubbles = new Bubbles({ max: mobile ? 200 : 360 });
     this.reef = new ReefFish({ max: 30 });
     this.ray = new THREE.Raycaster(); this.ndc = new THREE.Vector2(); this.ptrPrev = null; this.ptrSpeed = 0; this.mouseAmt = 0; this.bubAcc = 0; this.fishCD = 0;
@@ -192,12 +192,14 @@ export class World {
     const r = this.renderer;
     if (r.compileAsync) { await r.compileAsync(this.bgScene, this.bgCam); await r.compileAsync(this.scene, this.camera); }
   }
+  // changement de qualité : appliqué au début de l'image suivante, juste avant le rendu
+  // (sinon le canvas vidé par le redimensionnement s'affiche en noir)
   setLevel(l) {
     l = Math.max(0, Math.min(this.maxLevel, l));
     if (l === this.level) return false;
-    this.level = l; this.resize(); return true;
+    this.level = l; this.pendingLevel = true; return true;
   }
-  resize() {
+  resize(full = true) {
     const w = window.innerWidth, h = window.innerHeight;
     this.w = w; this.h = h;
     const L = this.levels[this.level];
@@ -218,13 +220,15 @@ export class World {
     this.snow.U.uPR.value = dpr * (h / 900);
     this.bubbles.U.uScale.value = dpr * h / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)));
     this.snow.U.uTanF.value = this.tanF; this.snow.U.uAsp.value = w / h;
-    // textes : redessinés à la taille de l'écran
+    // textes : redessinés seulement quand la fenêtre change, à la résolution de l'écran
+    if (!full) return;
+    const tdpr = Math.min(window.devicePixelRatio || 1, 2);
     this.portrait = w / h < .9;
     const scale = w < 560 ? .5 : w < 900 ? .66 : w < 1280 ? .84 : 1;
     for (const s of this.screens) {
       s.text.lines = this.portrait ? s.text.linesNarrow : s.text.linesWide;
       const wrap = s.wrap ? Math.min(s.wrap * scale, w * .84) : w * .9;
-      s.text.draw(scale, Math.min(dpr, 2), wrap);
+      s.text.draw(scale, tdpr, wrap);
     }
   }
   setBgScale(s, force) {
@@ -270,6 +274,7 @@ export class World {
   update(st) {
     const { depth, time, dt } = st;
     const U = this.WU;
+    if (this.pendingLevel) { this.pendingLevel = false; this.resize(false); }
     U.uTime.value = time; LU.uTime.value = time;
     U.uDepth.value = depth; U.uCamH.value = st.camH; U.uPitch.value = st.pitch;
     const under = st.camH < -0.35;

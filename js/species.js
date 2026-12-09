@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LIB } from './shaders.js?v=8';
+import { LIB } from './shaders.js?v=9';
 
 // ======================================================================
 //  Espèces modélisées en code : géométries procédurales + shaders sur mesure.
@@ -302,7 +302,7 @@ export class Clownfish {
 // ======================================================================
 const TENT_VS = /* glsl */`
 attribute vec3 aBase, aDir; attribute float aLen, aPh, aRad, aAO;
-uniform float uSway, uPush, uMouse; uniform vec3 uFish, uRayO, uRayD;
+uniform float uSway, uPush, uMouse; uniform vec3 uFish, uRayO, uRayD; uniform mat3 uNM;
 varying float vT, vPh, vAO;
 void main(){
   float t = position.y; vT = t; vPh = aPh; vUv = uv;
@@ -331,7 +331,7 @@ void main(){
   vO = p;
   vAO = aAO;
   vec4 w = modelMatrix * vec4(p, 1.);
-  vW = w.xyz; vN = normalize(transpose(inverse(mat3(modelMatrix))) * n);
+  vW = w.xyz; vN = normalize(uNM * n);
   gl_Position = projectionMatrix * viewMatrix * w;
 }`;
 const TENT_FS = /* glsl */`
@@ -409,7 +409,7 @@ export class Anemone {
     ig.setAttribute('aBase', A(aBase, 3)); ig.setAttribute('aDir', A(aDir, 3)); ig.setAttribute('aLen', A(aLen, 1));
     ig.setAttribute('aPh', A(aPh, 1)); ig.setAttribute('aRad', A(aRad, 1)); ig.setAttribute('aAO', A(aAO, 1));
     ig.instanceCount = count;
-    this.U = { uSway: { value: 0 }, uPush: { value: 1 }, uFish: { value: V3(0, .3, 0) }, uMouse: { value: 0 }, uRayO: { value: V3(0, 0, 50) }, uRayD: { value: V3(0, 0, -1) } };
+    this.U = { uSway: { value: 0 }, uPush: { value: 1 }, uFish: { value: V3(0, .3, 0) }, uMouse: { value: 0 }, uRayO: { value: V3(0, 0, 50) }, uRayD: { value: V3(0, 0, -1) }, uNM: { value: new THREE.Matrix3() } };
     const tents = new THREE.Mesh(ig, material({ vs: TENT_VS, fs: TENT_FS, uniforms: this.U })); tents.frustumCulled = false;
     const prof = [];
     for (let i = 0; i <= 24; i++) {
@@ -438,6 +438,8 @@ export class Anemone {
   }
   update(time, { sway = 0, fishLocal }) {
     this.U.uSway.value = sway;
+    this.group.updateMatrixWorld();
+    this.U.uNM.value.getNormalMatrix(this.group.matrixWorld);
     if (fishLocal) this.U.uFish.value.copy(fishLocal);
   }
 }

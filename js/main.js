@@ -1,4 +1,4 @@
-import { World, SCREENS } from './world.js?v=8';
+import { World, SCREENS } from './world.js?v=9';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -48,7 +48,13 @@ function layout() {
   world?.resize();
 }
 layout();
-addEventListener('resize', () => { clearTimeout(layout.t); layout.t = setTimeout(layout, 120); });
+let lastW = innerWidth, lastH = innerHeight;
+addEventListener('resize', () => {
+  // sur mobile, la barre d'adresse change la hauteur pendant le défilement : on l'ignore
+  if (innerWidth === lastW && Math.abs(innerHeight - lastH) < 160) return;
+  lastW = innerWidth; lastH = innerHeight;
+  clearTimeout(layout.t); layout.t = setTimeout(layout, 150);
+});
 
 // ---------- Pointeur ----------
 const ptr = { x: innerWidth / 2, y: innerHeight / 2, active: false };
@@ -77,7 +83,7 @@ const fixedS = Q.has('s') ? parseFloat(Q.get('s')) : null;
 const fixedT = Q.has('t') ? parseFloat(Q.get('t')) : null;
 if (fixedS != null) requestAnimationFrame(() => scrollTo(0, fixedS * vh));
 let scrollS = (fixedS ?? scrollY / vh) * vh, last = performance.now(), t0 = last;
-const frameTimes = []; let calm = 0;
+const frameTimes = []; let calm = 0, settle = .5, ceiling = 99;
 const screens = new Array(N).fill(0);
 
 function frame(now) {
@@ -120,15 +126,25 @@ function frame(now) {
   gauge.classList.toggle('on', s > 0.8 && s < END - 0.3);
   depthVal.textContent = Math.round(depth).toLocaleString('fr-FR');
 
-  // ---- qualité adaptative (réaction en quelques images) ----
-  if (world && fixedS == null) {
-    frameTimes.push(dt);
-    if (frameTimes.length >= 12) {
-      const med = [...frameTimes].sort((a, b) => a - b)[frameTimes.length >> 1];
-      if (med > 1 / 30 && world.level > 0) { world.setLevel(world.level - (med > 1 / 12 ? 2 : 1)); frameTimes.length = 0; calm = 0; }
-      else if (med < 1 / 55) { if (++calm > 40 && world.setLevel(world.level + 1)) { frameTimes.length = 0; calm = 0; } }
-      else calm = 0;
-      if (frameTimes.length > 12) frameTimes.shift();
+  // ---- qualité adaptative ----
+  // On baisse dès que ça ralentit, et on ne remonte jamais au-dessus d'un niveau qui a déjà ralenti :
+  // plus d'aller-retour (sources d'à-coups et d'écrans noirs).
+  if (world && fixedS == null && !document.hidden) {
+    if (settle > 0) settle -= dt;
+    else {
+      frameTimes.push(dt); if (frameTimes.length > 20) frameTimes.shift();
+      // fenêtre courte si c'est très lent (on réagit en moins d'une seconde)
+      const n = frameTimes.length, slow = n >= 5 && [...frameTimes.slice(-5)].sort((a, b) => a - b)[2] > 1 / 12;
+      if (n === 20 || slow) {
+        const win = slow ? frameTimes.slice(-5) : frameTimes;
+        const med = [...win].sort((a, b) => a - b)[win.length >> 1];
+        if (med > 1 / 28 && world.level > 0) {
+          world.setLevel(world.level - (med > 1 / 12 ? 2 : 1));
+          ceiling = world.level; frameTimes.length = 0; settle = .4; calm = 0;
+        } else if (med < 1 / 52 && world.level < ceiling) {
+          if (++calm > 60) { world.setLevel(world.level + 1); frameTimes.length = 0; settle = .4; calm = 0; }
+        } else calm = 0;
+      }
     }
   }
   requestAnimationFrame(frame);

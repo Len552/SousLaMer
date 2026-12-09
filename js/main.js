@@ -1,4 +1,4 @@
-import { World, SCREENS } from './world.js?v=19';
+import { World, SCREENS } from './world.js?v=20';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -17,7 +17,8 @@ const D = 1.55;          // écart entre deux écrans : l'écran suivant entre p
 const N = SCREENS.length;
 const LEN = (i) => i === N - 1 ? LT : L;
 const START = (i) => S0 + i * D;
-const END = START(N - 1) + LT * .9;  // les infos pratiques arrivent pendant la sortie du billet
+// les infos pratiques n'entrent qu'au moment où le titre du billet commence à sortir : jamais de chevauchement
+const END = START(N - 1) + LT * (SCREENS[N - 1].B ?? .66) + .78;
 const holdMid = (i) => START(i) + LEN(i) * (((SCREENS[i].A ?? .34) + (SCREENS[i].B ?? .66)) / 2);
 const anchors = [[0, 0], [0.6, 2], ...SCREENS.map((s, i) => [holdMid(i), s.depth]), [END + 1, 1200]];
 function depthAt(s) {
@@ -75,7 +76,7 @@ pill.addEventListener('pointermove', (e) => { const r = pill.getBoundingClientRe
 // billet : un clic mène aux infos pratiques
 const infos = $('#infos');
 addEventListener('click', (e) => {
-  if (!world || e.target.closest('a, .pill, .infos, .panel, .rail')) return;
+  if (!world || e.target.closest('a, .top, .infos, .panel, .rail')) return;
   const t = world.screens[N - 1];
   if (t.root.visible && t.hover > .4) infos.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' });
 });
@@ -86,10 +87,38 @@ const chaps = [...document.querySelectorAll('.chap')];
 const chapState = chaps.map(() => ({ x: -1, y: -1, th: -1, vis: false, in: false }));
 const railLinks = [...document.querySelectorAll('.rail a')];
 const rail = $('.rail');
-railLinks.forEach((a) => a.addEventListener('click', (e) => {
-  e.preventDefault();
-  scrollTo({ top: holdMid(+a.dataset.i) * vh, behavior: reduced ? 'auto' : 'smooth' });
-}));
+const goTo = (sv, smooth = true) => scrollTo({ top: sv * vh, behavior: smooth && !reduced ? 'smooth' : 'auto' });
+railLinks.forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); goTo(holdMid(+a.dataset.i)); }));
+// curseur de profondeur : position continue entre les chapitres, glissable
+const MIDS = SCREENS.map((_, i) => holdMid(i));
+const railT = (sv) => { if (sv <= MIDS[0]) return 0; for (let i = 0; i < N - 1; i++) if (sv <= MIDS[i + 1]) return (i + (sv - MIDS[i]) / (MIDS[i + 1] - MIDS[i])) / (N - 1); return 1; };
+const railS = (t) => { const f = clamp(t) * (N - 1), i = Math.min(N - 2, Math.floor(f)); return lerp(MIDS[i], MIDS[i + 1], f - i); };
+const track = $('.rail__track'), thumb = $('.rail__thumb'), thumbV = $('.rail__v');
+let drag = false;
+function railFrom(e) {
+  const r = track.getBoundingClientRect();
+  let t = clamp((e.clientY - r.top) / r.height);
+  // aimantation douce sur les chapitres
+  const k = Math.round(t * (N - 1)) / (N - 1); if (Math.abs(t - k) < .04) t = k;
+  goTo(railS(t), false);
+}
+const hit = $('.rail__hit');
+hit.addEventListener('pointerdown', (e) => { drag = true; hit.setPointerCapture(e.pointerId); rail.classList.add('drag'); railFrom(e); e.preventDefault(); });
+hit.addEventListener('pointermove', (e) => { if (drag) railFrom(e); });
+const endDrag = () => { if (!drag) return; drag = false; rail.classList.remove('drag');
+  // on termine sur le chapitre le plus proche
+  const t = railT(scrollY / vh), i = Math.round(t * (N - 1)); goTo(MIDS[i]); };
+hit.addEventListener('pointerup', endDrag); hit.addEventListener('pointercancel', endDrag);
+rail.addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; e.preventDefault();
+  const i = Math.round(railT(scrollY / vh) * (N - 1)) + (e.key === 'ArrowDown' ? 1 : -1);
+  goTo(MIDS[Math.max(0, Math.min(N - 1, i))]);
+});
+let railLast = -1;
+function placeRail(sv) {
+  const t = railT(sv);
+  if (Math.abs(t - railLast) > .0005) { rail.style.setProperty('--t', t.toFixed(4)); railLast = t; }
+}
 function placeChapters() {
   let active = -1, best = 9;
   for (let i = 0; i < chaps.length; i++) {
@@ -161,7 +190,12 @@ function frame(now) {
 
   // ---- profondeur ----
   gauge.classList.toggle('on', s > 0.8 && s < END - 0.3);
-  rail.classList.toggle('on', s > S0 + .3 && s < END - .2);
+  rail.classList.toggle('on', s > S0 + .3 && s < END - .4);
+  placeRail(s);
+  if (thumbV) thumbV.textContent = '−' + Math.round(depth).toLocaleString('fr-FR') + ' m';
+  // menu : réduit dès qu'on quitte le premier écran, rétabli en y revenant
+  const compact = document.body.classList.contains('compact') ? s > START(1) - .15 : s > START(1) + .05;
+  document.body.classList.toggle('compact', compact);
   depthVal.textContent = Math.round(depth).toLocaleString('fr-FR');
 
   // ---- qualité adaptative ----

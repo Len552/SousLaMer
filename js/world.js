@@ -4,8 +4,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { worldVert, worldFrag } from './shaders.js?v=19';
-import { LU, Ambient, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, Ticket, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=19';
+import { worldVert, worldFrag } from './shaders.js?v=20';
+import { LU, Ambient, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, Ticket, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=20';
 
 const C = (h) => new THREE.Color(h);
 // palette imposée et dégradés entre ses couleurs
@@ -183,13 +183,15 @@ export class World {
     this.anemone = new Anemone({ count: mobile ? 900 : 1400 });
     this.bubbles = new Bubbles({ max: mobile ? 200 : 360 });
     this.reef = new ReefFish({ max: 30 }); this.fxOff = new THREE.Vector3(); this.clownSeen = false;
+    this.mag = { x: 0, y: 0, vx: 0, vy: 0, t: 0, cd: 0, gx: 0, gy: 0 };
+    this.trail = new Bubbles({ max: mobile ? 80 : 240 }); this.trailAcc = 0; this.trailPrev = null;
     this.ray = new THREE.Raycaster(); this.ndc = new THREE.Vector2(); this.ptrPrev = null; this.ptrSpeed = 0; this.mouseAmt = 0; this.bubAcc = 0; this.fishCD = 0;
     this.horse = new Seahorse({ seed: 0 }); this.horse2 = new Seahorse({ seed: 1.7, variant: 1 }); this.h2hover = 0;
     this.manta = new Manta();
     this.jelly = new Jellyfish({ tentacles: mobile ? 48 : 72 });
     this.ticket = new Ticket();
     this.snow = new Snow({ count: mobile ? 900 : 1800 });
-    this.scene.add(this.snow.points, this.bubbles.points, this.reef.mesh);
+    this.scene.add(this.snow.points, this.bubbles.points, this.trail.points, this.reef.mesh);
 
     // groupes par écran : [texte, animal, décor]
     const mk = () => { const g = new THREE.Group(); this.scene.add(g); return g; };
@@ -362,6 +364,25 @@ export class World {
     } else { this.ptrPrev = null; this.ptrSpeed = 0; }
     this.bubbles.U.uTint.value.copy(this.waterCols[0]).lerp(P.white, .55);
     this.bubbles.update(dt, time);
+    // sillage de bulles derrière le pointeur (sous l'eau uniquement)
+    const wet = st.camH < -0.35;
+    if (wet && st.pointer.active && !this.portrait) {
+      const q = this.trailPrev, P0 = st.pointer;
+      if (q) {
+        this.trailAcc += Math.hypot(P0.x - q.x, P0.y - q.y) / 26;
+        const n = Math.min(Math.floor(this.trailAcc), 6); this.trailAcc -= Math.floor(this.trailAcc);
+        for (let k = 1; k <= n; k++) {
+          const f = k / n, x = lerp(q.x, P0.x, f), y = lerp(q.y, P0.y, f);
+          this.ndc.set(x / this.w * 2 - 1, -(y / this.h) * 2 + 1);
+          this.ray.setFromCamera(this.ndc, this.camera);
+          this.trail.emit(this.ray.ray.at(2.6 + Math.random() * 1.4, this.v), 1, .04, .55);
+        }
+      }
+      this.trailPrev = { x: P0.x, y: P0.y };
+    } else this.trailPrev = null;
+    this.trail.U.uTint.value.copy(this.waterCols[0]).lerp(P.white, .6);
+    this.trail.update(dt, time);
+    if (!wet) this.trail.points.visible = false;
     this.reef.update(dt, time);
     this.clownSeen = false;
 
@@ -505,16 +526,44 @@ export class World {
     } else if (s.key === 'ticket') {
       // le billet arrive par la droite en ondulant, se fige derrière le titre puis se balance
       const z = -9.6;
-      const kx = port ? .1 : .32, ky = port ? -.66 : .06;
+      const kx = port ? .1 : .38, ky = port ? -.66 : .04;
       const enter = p < A ? Math.pow(1 - p / A, 1.6) : 0;
       const xx = kx + enter * 1.9;
       const yy = (p > B ? g : 0) * T * 1.05 + drift * T;
-      const sc = port ? .62 : 1.12;
-      this.ticket.group.position.set(this.wx(xx, z), this.wy(ky + yy, z) + Math.sin(time * .7) * .06, z);
-      this.ticket.group.rotation.set(-.12 + look.y * .05 + Math.sin(time * .5) * .03, -.28 + look.x * .1 + enter * .4, .07 + Math.sin(time * .8) * .045 - enter * .1);
+      const sc = port ? .78 : 1.85;
+      const bx = this.wx(xx, z), by = this.wy(ky + yy, z) + Math.sin(time * .7) * .06;
+      // aimant : au survol, le billet s'accroche au pointeur quelques instants puis revient (ressort)
+      const M = this.mag;
+      M.cd -= dt;
+      const ptr = st.pointer;
+      const canGrab = ptr.active && p > A - .04 && p < B && !this.portrait;
+      if (M.t > 0) {
+        M.t -= dt;
+        if (!canGrab) M.t = 0;
+        if (M.t <= 0) M.cd = 1.4;
+      } else if (canGrab && hv > .45 && M.cd <= 0) {
+        M.t = 1.7;
+        M.gx = this.wx(ptr.x / this.w * 2 - 1, z) - bx - M.x; M.gy = this.wy(1 - ptr.y / this.h * 2, z) - by - M.y;
+      }
+      let tx = 0, ty = 0;
+      if (M.t > 0) {
+        // le point saisi suit le pointeur, en se recentrant doucement
+        tx = this.wx(ptr.x / this.w * 2 - 1, z) - bx - M.gx * .5;
+        ty = this.wy(1 - ptr.y / this.h * 2, z) - by - M.gy * .5;
+        const lim = 3.4, L = Math.hypot(tx, ty); if (L > lim) { tx *= lim / L; ty *= lim / L; }
+      }
+      const kk = M.t > 0 ? 34 : 14, cc = M.t > 0 ? 8.5 : 3.2;   // retour élastique, légèrement rebondissant
+      for (let n = 0, h = dt / 4; n < 4; n++) {
+        M.vx += ((tx - M.x) * kk - M.vx * cc) * h; M.vy += ((ty - M.y) * kk - M.vy * cc) * h;
+        M.x += M.vx * h; M.y += M.vy * h;
+      }
+      if (p < -.02 || p > 1.1) { M.x = M.y = M.vx = M.vy = 0; M.t = 0; }
+      const mv = Math.hypot(M.vx, M.vy);
+      this.ticket.group.position.set(bx + M.x, by + M.y, z);
+      this.ticket.group.rotation.set(-.12 + look.y * .05 + Math.sin(time * .5) * .03 + M.vy * .04, -.28 + look.x * .1 + enter * .4 - M.vx * .05, .07 + Math.sin(time * .8) * .045 - enter * .1 - M.vx * .025);
       this.ticket.group.scale.setScalar(sc);
       const spd = Math.abs((enter - (this.tkEnterPrev ?? enter)) / Math.max(dt, 1e-3)); this.tkEnterPrev = enter;
-      this.ticket.update(time, { hover: H > .5 ? 1 : H * 1.4, wave: .05 + enter * .28 + Math.min(spd, 2) * .1, speed: Math.min(spd, 2), dt });
+      this.ticket.update(time, { hover: Math.max(H > .5 ? 1 : H * 1.4, M.t > 0 ? 1 : 0), wave: .14 + enter * .5 + Math.min(spd, 2) * .16 + Math.min(mv, 6) * .05, speed: Math.min(spd, 2) + Math.min(mv, 6) * .15, dt });
   }
   }
 
@@ -557,7 +606,7 @@ export class World {
   hoverOf(s, ptr) {
     const o = s.key === 'clown' ? this.clownPivot : s.key === 'horse' ? this.horse.group : s.key === 'manta' ? this.mantaHead : s.key === 'jelly' ? this.jelly.group : this.ticket.group;
     const r = this.project(o);
-    const R = s.key === 'manta' ? this.w * .28 : s.key === 'ticket' ? Math.min(this.w, this.h) * .28 : Math.min(this.w, this.h) * .2;
+    const R = s.key === 'manta' ? this.w * .28 : s.key === 'ticket' ? (this.portrait ? .3 * this.w : .2 * this.w) : Math.min(this.w, this.h) * .2;
     let cy = r.y;
     if (s.key === 'horse') { const c = this.horseHit(this.horse); r.x = c.x; cy = c.y; }
     const d = Math.hypot(ptr.x - r.x, ptr.y - cy);

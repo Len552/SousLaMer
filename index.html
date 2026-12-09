@@ -9,7 +9,7 @@
 <link rel="preload" href="assets/fonts/inter-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/inter-latin-300-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/inter-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/style.css?v=19">
+<link rel="stylesheet" href="css/style.css?v=20">
 <script type="importmap">
   { "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }
 </script>
@@ -29,7 +29,7 @@
   <nav class="pill glass" aria-label="Menu (inactif)">
     <span>Programmation</span><span>Visiter</span><span>Découvrir</span><span>Professionnels</span><span>Privatisation</span><span class="pill__ticket glass">Billetterie</span>
   </nav>
-  <i class="x glass" aria-hidden="true"><svg viewBox="0 0 44 44" width="44" height="44"><path d="M15 15l14 14M29 15L15 29" stroke="#fff" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></i>
+  <i class="x glass" aria-hidden="true"><b></b><b></b><b></b></i>
 </header>
 
 <div class="hero" aria-hidden="true">
@@ -118,12 +118,14 @@
 
 <!-- Rail de progression -->
 <nav class="rail" aria-label="Chapitres">
+  <div class="rail__track" aria-hidden="true"><span class="rail__fill"></span><span class="rail__thumb"><span class="rail__v">−6 m</span></span></div>
+  <span class="rail__hit" aria-hidden="true"></span>
   <ol>
-    <li><a href="#" data-i="0"><span class="rail__t">Le récif</span><span class="rail__n">01</span></a></li>
-    <li><a href="#" data-i="1"><span class="rail__t">Les herbiers</span><span class="rail__n">02</span></a></li>
-    <li><a href="#" data-i="2"><span class="rail__t">Le grand large</span><span class="rail__n">03</span></a></li>
-    <li><a href="#" data-i="3"><span class="rail__t">La zone crépusculaire</span><span class="rail__n">04</span></a></li>
-    <li><a href="#" data-i="4"><span class="rail__t">Les abysses</span><span class="rail__n">05</span></a></li>
+    <li><a href="#" data-i="0"><span class="rail__t">Le récif</span><span class="rail__n">−6&#8239;m</span></a></li>
+    <li><a href="#" data-i="1"><span class="rail__t">Les herbiers</span><span class="rail__n">−22&#8239;m</span></a></li>
+    <li><a href="#" data-i="2"><span class="rail__t">Le grand large</span><span class="rail__n">−70&#8239;m</span></a></li>
+    <li><a href="#" data-i="3"><span class="rail__t">La zone crépusculaire</span><span class="rail__n">−280&#8239;m</span></a></li>
+    <li><a href="#" data-i="4"><span class="rail__t">Les abysses</span><span class="rail__n">−820&#8239;m</span></a></li>
   </ol>
 </nav>
 
@@ -184,6 +186,6 @@
   addEventListener('unhandledrejection',function(e){show(String(e.reason&&e.reason.message||e.reason));});
 })();
 </script>
-<script type="module" src="js/main.js?v=19"></script>
+<script type="module" src="js/main.js?v=20"></script>
 </body>
 </html>

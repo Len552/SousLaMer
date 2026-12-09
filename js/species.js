@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LIB } from './shaders.js?v=19';
+import { LIB } from './shaders.js?v=20';
 
 // ======================================================================
 //  Espèces modélisées en code : géométries procédurales + shaders sur mesure.
@@ -492,11 +492,11 @@ export class Bubbles {
     this.points.renderOrder = 6;
     this.next = 0;
   }
-  emit(p, n, spread = .2) {
+  emit(p, n, spread = .2, sz = 1) {
     for (let k = 0; k < n; k++) {
       const i = this.next; this.next = (this.next + 1) % this.max;
       const r = Math.random();
-      this.size[i] = .012 + Math.pow(r, 3) * .12;   // beaucoup de petites, quelques grosses
+      this.size[i] = (.012 + Math.pow(r, 3) * .12) * sz;   // beaucoup de petites, quelques grosses
       this.base[i * 3] = p.x + (Math.random() - .5) * spread; this.base[i * 3 + 1] = p.y + (Math.random() - .5) * spread * .6; this.base[i * 3 + 2] = p.z + (Math.random() - .5) * spread;
       this.pos.set([this.base[i * 3], this.base[i * 3 + 1], this.base[i * 3 + 2]], i * 3);
       this.vel[i] = .05 + Math.random() * .1; this.ph[i] = Math.random() * TAU; this.life[i] = 0;
@@ -1304,7 +1304,7 @@ export class Snow {
     g.setAttribute('rnd', new THREE.BufferAttribute(rnd, 1));
     this.U = { uTime: LU.uTime, uRise: { value: 0 }, uPR: { value: 1 }, uTanF: { value: .466 }, uAsp: { value: 1.6 }, uCol: { value: new THREE.Color('#86ACFF') }, uBright: { value: 1 }, uGlow: LU.uGlow, uFogCol: LU.uFogCol };
     const m = new THREE.ShaderMaterial({
-      uniforms: this.U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: this.U, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vertexShader: /* glsl */`
         attribute float rnd; uniform float uTime, uRise, uPR, uTanF, uAsp, uGlow;
         varying float vB, vR, vBok;
@@ -1319,18 +1319,29 @@ export class Snow {
           vec4 mv = viewMatrix * vec4(p, 1.);
           gl_Position = projectionMatrix * mv;
           vBok = smoothstep(3.3, 2.3, d);
-          vB = (.35 + rnd * .65) * exp(-d * .055) * (1. + vBok * 1.5);
+          vB = (.45 + rnd * .55) * exp(-d * .04) * (1. + vBok * .5);
           vR = rnd;
-          gl_PointSize = uPR * ((1.2 + rnd * 2.4) * 16. / d + vBok * 24. * rnd);
+          float sz = .8 + pow(fract(sin(rnd * 77.7) * 4375.85), 2.6) * 6.;
+          gl_PointSize = uPR * (sz * 16. / d + vBok * 22. * rnd);
           gl_PointSize = max(gl_PointSize, 1.);
         }`,
       fragmentShader: /* glsl */`
-        uniform vec3 uCol; uniform float uBright, uGlow; varying float vB, vR, vBok;
+        uniform float uBright; varying float vB, vR, vBok;
+        float h1(float n){ return fract(sin(n * 91.345) * 43758.5453); }
         void main(){
-          vec2 d = gl_PointCoord - .5; float r = length(d);
-          float a = mix(exp(-r * r * 22.), smoothstep(.5, .38, r) * .1, vBok);
-          vec3 c = mix(uCol, vec3(.445, 1., 0.), step(.95, vR) * uGlow * .8 * (1. - vBok));
-          gl_FragColor = vec4(c * vB * a * uBright, 1.);
+          // particules organiques : formes irrégulières, orientées et étirées au hasard
+          vec2 d = gl_PointCoord - .5;
+          float an = h1(vR * 7.1) * 6.2832; d = mat2(cos(an), -sin(an), sin(an), cos(an)) * d;
+          d.y /= .38 + h1(vR * 3.3) * .62;
+          float th = atan(d.y, d.x);
+          float rr = .26 * (1. + .3 * sin(3. * th + vR * 40.) * h1(vR * 5.7) + .16 * sin(5. * th + vR * 17.) + .1 * sin(2. * th + vR * 9.));
+          float soft = mix(.04, .16, h1(vR * 2.9)) + vBok * .14;
+          float a = smoothstep(rr, rr - soft, length(d));
+          // trois bleus seulement : #010310, #081675, #0021FF
+          float c = h1(vR * 13.7);
+          vec3 col = c < .28 ? vec3(.0003, .001, .0052) : c < .62 ? vec3(.0024, .008, .178) : vec3(0., .0152, 1.);
+          a *= clamp(vB * mix(.2, 1., h1(vR * 21.1)) * uBright, 0., 1.) * mix(1., .4, vBok);
+          gl_FragColor = vec4(col * a, a);
         }`,
     });
     this.points = new THREE.Points(g, m); this.points.frustumCulled = false;

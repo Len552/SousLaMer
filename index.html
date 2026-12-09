@@ -2,43 +2,45 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Planète Océan — plongez dans l'expérience</title>
-<meta name="claude:search" content="Site immersif d'exposition sur l'océan, à parcourir au défilement : une descente en sept écrans, de la surface vers les profondeurs. Eau animée, algues magenta, hippocampe, raies manta, méduses bleu électrique et billet d'entrée sous un rocher, puis les infos pratiques. Esthétique bioluminescente, bleu profond, typographie Inter.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Planète Océan — immersion vers les profondeurs</title>
 <meta name="description" content="Planète Océan, une exposition immersive : un voyage entre émerveillement et découverte au cœur des océans.">
 <meta name="theme-color" content="#010310">
 <link rel="preload" href="assets/fonts/inter-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/inter-latin-300-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/inter-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/style.css?v=5">
+<link rel="stylesheet" href="css/style.css?v=6">
+<script type="importmap">
+  { "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }
+</script>
 </head>
-<body>
-<canvas id="gl" aria-hidden="true"></canvas>
+<body class="is-loading">
+<canvas id="world" aria-hidden="true"></canvas>
 
 <header class="top">
-  <a class="logo" href="#" aria-label="Accueil (logo provisoire)">
-    <svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true">
-      <circle cx="24" cy="24" r="22" fill="none" stroke="currentColor" stroke-width="1.5"/>
-      <path d="M6 27c4.5-4 8.5-4 13 0s8.5 4 13 0 8.5-4 10.5-2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-      <path d="M9 33c4-3 7.5-3 11.5 0s7.5 3 11.5 0 6.5-2.5 8-1.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity=".5"/>
-    </svg>
-  </a>
+  <!-- Menu volontairement inerte : seul l'effet de verre liquide est visible -->
   <nav class="pill" aria-label="Menu (inactif)">
     <span>Programmation</span><span>Visiter</span><span>Découvrir</span><span>Professionnels</span><span>Privatisation</span><span>Billetterie</span>
     <i class="x" aria-hidden="true"></i>
   </nav>
 </header>
 
-<div class="hint" id="hint" aria-hidden="true"><i></i></div>
+<div class="hero" aria-hidden="true">
+  <p class="hero__over">Actuellement</p>
+  <p class="hero__sub">Immersion vers les profondeurs</p>
+  <div class="hero__cue"><span></span></div>
+</div>
 
-<!-- Textes de chaque écran : rendus dans la scène WebGL, conservés ici pour l'accessibilité et le référencement -->
+<aside class="gauge" aria-hidden="true"><span id="depth-val">0</span>&#8239;m</aside>
+
+<!-- Les textes des écrans sont dessinés dans la scène 3D ; ils sont repris ici pour l'accessibilité -->
 <main class="story" id="story">
-  <h1 class="sr">Planète Océan — plongez dans l'expérience</h1>
+  <h1 class="sr">Planète Océan — immersion vers les profondeurs</h1>
   <p class="sr">Vivez l'océan de l'intérieur</p>
   <p class="sr">Un voyage entre émerveillement et découverte, qui révèle toute la richesse des océans et invite aussi à prendre conscience de leur fragilité.</p>
   <p class="sr">Les géants des mers, grandeur nature</p>
-  <p class="sr">Un voyage spectaculaire à 360°</p>
   <p class="sr">Des effets scénographiques renforçant l'immersion</p>
+  <p class="sr">Un voyage spectaculaire à 360°</p>
   <a class="sr" href="#infos">Billet d'entrée — voir les informations pratiques</a>
 </main>
 
@@ -46,8 +48,8 @@
 
 <section class="infos" id="infos" aria-labelledby="infos-t">
   <div class="infos-in">
-    <p class="kicker">Informations pratiques</p>
-    <h2 id="infos-t">Préparez votre plongée</h2>
+    <p class="kicker">Plongez dans l'expérience</p>
+    <h2 id="infos-t">Informations pratiques</h2>
     <div class="grid">
       <article class="card">
         <h3>Lieu</h3>
@@ -57,7 +59,7 @@
       <article class="card">
         <h3>Horaires</h3>
         <p class="big">Tous les jours</p>
-        <p class="muted">Dernière entrée une heure avant la fermeture. Durée de la visite : environ 1 h.</p>
+        <p class="muted">Dernière entrée une heure avant la fermeture. Durée de la visite : environ 1&#8239;h.</p>
       </article>
       <article class="card">
         <h3>Tarifs</h3>
@@ -75,12 +77,12 @@
       </article>
     </div>
     <div class="cta">
-      <a class="btn" href="#" aria-disabled="true">Réserver un billet</a>
+      <a class="btn" href="#infos" aria-disabled="true">Réserver un billet</a>
       <p class="muted small">Liens de réservation à venir.</p>
     </div>
     <footer class="foot">
       <p>Planète Océan — exposition immersive</p>
-      <p class="muted small">Images : vidéos sous licence Pexels, réinterprétées. Typographie : Inter (SIL Open Font License).</p>
+      <p class="muted small">Animaux, décors et lumières entièrement générés par le code. Typographie : Inter (SIL Open Font License).</p>
     </footer>
   </div>
 </section>
@@ -99,6 +101,6 @@
   addEventListener('unhandledrejection',function(e){show(String(e.reason&&e.reason.message||e.reason));});
 })();
 </script>
-<script type="module" src="js/main.js?v=5"></script>
+<script type="module" src="js/main.js?v=6"></script>
 </body>
 </html>

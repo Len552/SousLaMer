@@ -1,26 +1,16 @@
 # Crédits et licences
 
-## Vidéos — licence Pexels
-Toutes les vidéos viennent de Pexels (https://www.pexels.com/license/). Cette licence autorise un usage gratuit, commercial compris, et la modification, sans attribution obligatoire. Les vidéos ont été recadrées, raccourcies, mises en boucle et fortement compressées. Elles gardent leurs couleurs d'origine ; seule leur luminosité est ajustée selon la profondeur.
+## Éléments créés pour ce projet
+Tout le visuel est généré par le code de ce dépôt. Le site ne contient aucune photo, aucune vidéo et aucune image extérieure.
+- **Océan, ciel, titre flottant, rayons de lumière** : shader original (`js/shaders.js`).
+- **Poisson-clown, anémone, hippocampe, branche de gorgone, raie manta, méduse, rochers, billet, particules** : géométries et matières procédurales originales (`js/species.js`).
+- **Titre « PLANÈTE OCÉAN » et billet** : composés en Inter.
 
-| Fichier du site | Vidéo source Pexels | Usage |
-|---|---|---|
-| `assets/video/reef.*` | 17813197 — récif peu profond, sous la surface | Transition 1/2, fond de l'écran 2 |
-| `assets/video/anemone.*` | 15012015 — anémone et poissons-clowns | Algues magenta (écran 2), forêt d'algues (transition 2/3) |
-| `assets/video/seahorse.*` | 10106769 — hippocampe dans les herbiers | Écran 3 |
-| `assets/video/ray.*` | 14426389 — raie léopard vue d'en dessous | Écran 4 |
-| `assets/video/jelly.*` | 13195056 — méduses lune | Transition 4/5 et écran 5 |
-| `assets/video/rocks.*` | 11138643 — canyon de rochers | Écrans 6 et 7 |
+## Bibliothèque
+three.js (r170), © 2010-2024 three.js authors, licence MIT. Copie locale dans `vendor/`.
 
 ## Typographie
 Inter, de Rasmus Andersson et The Inter Project Authors, sous licence SIL Open Font License 1.1 (`assets/fonts/OFL.txt`). La police est hébergée avec le site, depuis le paquet `@fontsource/inter`.
 
-## Éléments créés pour ce projet
-Les éléments suivants sont originaux et dessinés par le code :
-- logo provisoire ;
-- billet ;
-- raies manta en silhouette ;
-- rochers ;
-- surface de l'eau et ondulations.
-
+## Ce que le site ne reprend pas
 Le site ne reprend aucun élément de l'Atelier des Lumières ni de Culturespaces : ni logo, ni typographie, ni image, ni texte d'infos pratiques, ni lien.

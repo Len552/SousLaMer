@@ -1,0 +1,374 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { worldVert, worldFrag } from './shaders.js?v=6';
+import { LU, Clownfish, Anemone, Seahorse, Manta, Jellyfish, TicketRocks, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=6';
+
+const C = (h) => new THREE.Color(h);
+const P = {
+  abyss: C('#01030f'), night: C('#030724'), navy: C('#081158'), deep: C('#0b1670'), marine: C('#0a1bb3'),
+  electric: C('#0920f5'), blue: C('#172ef5'), azure: C('#445ef6'), sky: C('#6782f7'), glow: C('#8eabf9'), white: C('#ffffff'),
+};
+// Couleur de l'eau selon la profondeur (reprise de la première version)
+const WATER = [
+  [0, P.sky.clone().multiplyScalar(1.3), P.blue.clone().multiplyScalar(.7), P.deep.clone().multiplyScalar(.5)],
+  [25, P.azure.clone().multiplyScalar(.9), P.electric.clone().multiplyScalar(.45), P.deep.clone().multiplyScalar(.35)],
+  [90, P.blue.clone().multiplyScalar(.55), P.marine.clone().multiplyScalar(.36), P.navy.clone().multiplyScalar(.4)],
+  [250, P.marine.clone().multiplyScalar(.22), P.deep.clone().multiplyScalar(.16), P.night.clone().multiplyScalar(.6)],
+  [600, P.deep.clone().multiplyScalar(.07), P.navy.clone().multiplyScalar(.05), P.night.clone().multiplyScalar(.2)],
+  [1000, P.navy.clone().multiplyScalar(.012), P.night.clone().multiplyScalar(.05), P.abyss.clone().multiplyScalar(.1)],
+  [4200, P.abyss.clone().multiplyScalar(0), P.abyss.clone().multiplyScalar(0), P.abyss.clone().multiplyScalar(0)],
+];
+function waterAt(d, out) {
+  let i = 0; while (i < WATER.length - 2 && d > WATER[i + 1][0]) i++;
+  const a = WATER[i], b = WATER[i + 1];
+  const t = clamp((Math.log(1 + d) - Math.log(1 + a[0])) / (Math.log(1 + b[0]) - Math.log(1 + a[0])));
+  for (let k = 0; k < 3; k++) out[k].copy(a[k + 1]).lerp(b[k + 1], t);
+  return out;
+}
+
+const GradeShader = {
+  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uVig: { value: .35 }, uGrain: { value: .035 }, uCA: { value: .0012 }, uWarp: { value: 0 } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`,
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uVig, uGrain, uCA, uWarp; varying vec2 vUv;
+    float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    void main(){
+      vec2 uv = vUv;
+      uv += uWarp * vec2(sin(uv.y * 18. + uTime * 1.3), cos(uv.x * 14. + uTime * 1.1)) * .0018;
+      vec2 c = uv - .5;
+      float r2 = dot(c, c);
+      vec2 off = c * uCA * (1. + r2 * 4.);
+      vec3 col = vec3(texture2D(tDiffuse, uv + off).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv - off).b);
+      col *= 1. - uVig * smoothstep(.12, .75, r2 * 1.6);
+      float g = h(uv * 1000. + fract(uTime * 7.3)) - .5;
+      col += g * uGrain * (.4 + col);
+      gl_FragColor = vec4(col, 1.);
+    }`,
+};
+
+// Titre flottant de l'écran 1 : composé en Inter (aucune image extérieure)
+function titleCanvas() {
+  const W = 1600, H = 976;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  g.font = '700 400px Inter, sans-serif';
+  if ('letterSpacing' in g) g.letterSpacing = '-12px';
+  // ajuste la taille pour remplir la largeur
+  let px = 400; while (g.measureText('PLANÈTE').width > W * .96 && px > 100) { px -= 8; g.font = `700 ${px}px Inter, sans-serif`; }
+  g.fillText('PLANÈTE', W / 2, H * .47);
+  g.fillText('OCÉAN', W / 2, H * .47 + px * .9);
+  return cv;
+}
+
+// Écrans : un animal, un texte, la même mécanique (entrée → lévitation → sortie)
+export const SCREENS = [
+  { key: 'clown', depth: 6, align: 'left', lines: [['Vivez l’océan', 700, 96], ['de l’intérieur', 700, 96]] },
+  { key: 'horse', depth: 22, align: 'right', wrap: 760, lines: [['Un voyage entre émerveillement et découverte, qui révèle toute la richesse des océans et invite aussi à prendre conscience de leur fragilité.', 300, 48]] },
+  { key: 'manta', depth: 70, align: 'left', lines: [['Les géants des mers,', 700, 96], ['grandeur nature', 700, 96]] },
+  { key: 'jelly', depth: 280, align: 'right', lines: [['Des effets', 700, 80], ['scénographiques', 700, 80], ['renforçant l’immersion', 700, 80]] },
+  { key: 'ticket', depth: 820, align: 'left', lines: [['Un voyage', 700, 96], ['spectaculaire', 700, 96], ['à 360°', 700, 96]] },
+];
+
+export class World {
+  constructor({ canvas, mobile }) {
+    this.mobile = mobile;
+    this.dprBase = Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 1.75);
+    this.quality = 1;
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    r.toneMapping = THREE.NeutralToneMapping;
+    r.outputColorSpace = THREE.SRGBColorSpace;
+    r.setClearColor(0x01030f, 1);
+    this.camera = new THREE.PerspectiveCamera(50, 1, 0.05, 200);
+    this.scene = new THREE.Scene();
+
+    // ---------- Fond : océan, ciel, rayons ----------
+    const tc = titleCanvas();
+    const wmTex = new THREE.CanvasTexture(tc);
+    wmTex.colorSpace = THREE.SRGBColorSpace; wmTex.anisotropy = 8;
+    wmTex.minFilter = THREE.LinearMipmapLinearFilter;
+    this.wmAspect = tc.width / tc.height;
+    this.waterCols = [new THREE.Color(), new THREE.Color(), new THREE.Color()];
+    this.WU = {
+      uRes: { value: new THREE.Vector2() }, uTime: { value: 0 }, uCamH: { value: 1.6 }, uPitch: { value: 0 },
+      uTanF: { value: Math.tan(THREE.MathUtils.degToRad(25)) }, uAspect: { value: 1 },
+      uDepth: { value: 0 }, uSurf: { value: 1 }, uRays: { value: 1 }, uLight: { value: 1 }, uUnder: { value: 0 },
+      uColTop: { value: this.waterCols[0] }, uColMid: { value: this.waterCols[1] }, uColBot: { value: this.waterCols[2] },
+      uSkyZen: { value: P.electric.clone().multiplyScalar(.62) }, uSkyMid: { value: P.blue.clone().lerp(P.azure, .5).multiplyScalar(.95) },
+      uSkyHor: { value: P.glow.clone().lerp(P.white, .12) }, uSunCol: { value: C('#f2f5ff') },
+      uSunDir: { value: new THREE.Vector3(0.52, 0.36, -0.78).normalize() },
+      uSunDirU: { value: new THREE.Vector3(0.22, 1.0, -0.42).normalize() },
+      uWM: { value: wmTex }, uWMAmt: { value: 1 }, uWMDist: { value: 16 }, uWMWater: { value: 0.135 },
+      uWMSize: { value: new THREE.Vector2(8, 8 / this.wmAspect) }, uWMOff: { value: new THREE.Vector3() },
+      uTorchO: { value: new THREE.Vector3() }, uTorchD: { value: new THREE.Vector3(0, 0, -1) },
+      uTorch: { value: 0 }, uTorchCos: { value: Math.cos(0.3) }, uTorchCol: { value: C('#c9d6fc') },
+      uFinal: { value: 0 },
+    };
+    this.bgMat = new THREE.ShaderMaterial({ uniforms: this.WU, vertexShader: worldVert, fragmentShader: worldFrag, depthWrite: false, depthTest: false });
+    this.bgScene = new THREE.Scene();
+    this.bgCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    this.bgScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.bgMat));
+    this.bgRT = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
+    this.bgScale = 1;
+    this.scene.background = this.bgRT.texture;
+
+    // ---------- Espèces ----------
+    this.clown = new Clownfish();
+    this.anemone = new Anemone({ count: mobile ? 220 : 320 });
+    this.horse = new Seahorse();
+    this.manta = new Manta();
+    this.jelly = new Jellyfish({ tentacles: mobile ? 48 : 72 });
+    this.ticket = new TicketRocks();
+    this.snow = new Snow({ count: mobile ? 900 : 1800 });
+    this.scene.add(this.snow.points);
+
+    // groupes par écran : [texte, animal, décor]
+    const mk = () => { const g = new THREE.Group(); this.scene.add(g); return g; };
+    this.screens = SCREENS.map((d) => ({ ...d, text: new TextPlane({ lines: d.lines, align: d.align, lh: d.lines[0][1] === 300 ? 1.25 : 1.04 }), root: mk(), animal: new THREE.Group(), deco: new THREE.Group(), hover: 0 }));
+    // sur écran étroit, chaque texte est recomposé comme un seul paragraphe
+    for (const s of this.screens) s.text.linesWide = s.lines, s.text.linesNarrow = [[s.lines.map(l => l[0]).join(' '), s.lines[0][1], s.lines[0][2]]];
+    for (const s of this.screens) { s.root.add(s.text.mesh, s.animal, s.deco); }
+    const [sc, sh, sm, sj, st] = this.screens;
+    // poisson-clown dans son anémone
+    this.clownPivot = new THREE.Group(); this.clownPivot.add(this.clown.group); sc.animal.add(this.clownPivot);
+    sc.deco.add(this.anemone.group);
+    // hippocampe sur sa branche
+    sh.animal.add(this.horse.group);
+    // raie manta : cap → inclinaison → roulis
+    this.mantaHead = new THREE.Group(); this.mantaTilt = new THREE.Group(); this.mantaRoll = new THREE.Group();
+    this.mantaHead.add(this.mantaTilt); this.mantaTilt.add(this.mantaRoll); this.mantaRoll.add(this.manta.group);
+    sm.animal.add(this.mantaHead);
+    sj.animal.add(this.jelly.group);
+    st.animal.add(this.ticket.group);
+
+    // ---------- Post-production ----------
+    this.composer = new EffectComposer(r);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.6, 0.9);
+    this.composer.addPass(this.bloom);
+    this.grade = new ShaderPass(GradeShader);
+    this.composer.addPass(this.grade);
+    this.composer.addPass(new OutputPass());
+    this.v = new THREE.Vector3();
+    this.resize();
+  }
+
+  resize() {
+    const w = window.innerWidth, h = window.innerHeight;
+    this.w = w; this.h = h;
+    const dpr = this.dprBase * this.quality;
+    this.renderer.setPixelRatio(dpr); this.renderer.setSize(w, h, false);
+    this.composer.setPixelRatio(dpr); this.composer.setSize(w, h);
+    this.bloom.resolution.set(w / 2, h / 2);
+    this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+    this.WU.uAspect.value = w / h;
+    this.tanF = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    this.WU.uTanF.value = this.tanF;
+    const visW = 2 * this.WU.uWMDist.value * this.tanF * (w / h);
+    const W = Math.min(7.6, visW * (w < 700 ? 0.84 : 0.5));
+    this.WU.uWMSize.value.set(W, W / this.wmAspect);
+    this.setBgScale(this.bgScale, true);
+    this.snow.U.uPR.value = dpr * (h / 900);
+    this.snow.U.uTanF.value = this.tanF; this.snow.U.uAsp.value = w / h;
+    // textes : redessinés à la taille de l'écran
+    this.portrait = w / h < .9;
+    const scale = w < 560 ? .5 : w < 900 ? .66 : w < 1280 ? .84 : 1;
+    for (const s of this.screens) {
+      s.text.lines = this.portrait ? s.text.linesNarrow : s.text.linesWide;
+      const wrap = s.wrap ? Math.min(s.wrap * scale, w * .84) : w * .9;
+      s.text.draw(scale, Math.min(dpr, 2), wrap);
+    }
+  }
+  setBgScale(s, force) {
+    if (!force && s === this.bgScale) return;
+    this.bgScale = s;
+    const dpr = this.renderer.getPixelRatio();
+    this.bgRT.setSize(Math.max(2, Math.round(this.w * dpr * s)), Math.max(2, Math.round(this.h * dpr * s)));
+    this.WU.uRes.value.set(this.bgRT.width, this.bgRT.height);
+  }
+
+  wordmarkScreen() {
+    const U = this.WU, H = U.uWMSize.value.y;
+    const proj = (y) => {
+      const v = new THREE.Vector3(0, y - U.uCamH.value, -U.uWMDist.value);
+      const cp = Math.cos(-U.uPitch.value), sp = Math.sin(-U.uPitch.value);
+      const yy = v.y * cp - v.z * sp, zz = v.y * sp + v.z * cp;
+      return (0.5 - (yy / -zz) / U.uTanF.value * 0.5) * this.h;
+    };
+    const base = U.uWMOff.value.y - U.uWMWater.value * H;
+    return { top: proj(base + H), water: proj(U.uWMOff.value.y), bottom: proj(base) };
+  }
+
+  // coordonnées normalisées d'écran (horizon à pitch nul) → monde
+  wx(nx, z) { return nx * -z * this.tanF * this.camera.aspect; }
+  wy(ny, z) { return ny * -z * this.tanF; }
+  pxW(z) { return 2 * -z * this.tanF / this.h; }   // taille d'un pixel CSS à la distance z
+
+  // place le texte : bord gauche/droit à nx, centre vertical à ny
+  placeText(s, nx, ny, z, dy) {
+    const k = this.pxW(z), m = s.text.mesh;
+    const W = s.text.cssW * k, H = s.text.cssH * k;
+    m.scale.set(W, H, 1);
+    const x = this.wx(nx, z) + (s.align === 'left' ? W / 2 : -W / 2);
+    m.position.set(x, this.wy(ny + dy, z), z);
+    return { W, H, x0: x - W / 2, x1: x + W / 2, y: m.position.y };
+  }
+
+  project(obj, out = this.v) {
+    obj.getWorldPosition(out); out.project(this.camera);
+    return { x: (out.x * .5 + .5) * this.w, y: (-out.y * .5 + .5) * this.h, z: out.z };
+  }
+
+  update(st) {
+    const { depth, time, dt } = st;
+    const U = this.WU;
+    U.uTime.value = time; LU.uTime.value = time;
+    U.uDepth.value = depth; U.uCamH.value = st.camH; U.uPitch.value = st.pitch;
+    const under = st.camH < -0.35;
+    U.uUnder.value = under ? 1 : 0;
+    this.setBgScale(st.camH > -0.6 ? (this.mobile ? .7 : 1) : (this.mobile ? .36 : .45));
+    waterAt(depth, this.waterCols);
+    U.uSurf.value = 1 - smooth(8, 70, depth);
+    U.uRays.value = (1 - smooth(25, 420, depth)) * (0.65 + 0.35 * smooth(0, 15, depth));
+    U.uWMAmt.value = 1 - smooth(-0.2, -1.4, st.camH);
+    U.uWMOff.value.set(Math.sin(time * 0.31) * 0.05, Math.sin(time * 0.72) * 0.045 + Math.sin(time * 1.13 + 1) * 0.02, Math.sin(time * 0.55) * 0.012);
+
+    // ---------- Lumière de l'eau (de plus en plus sombre) ----------
+    const [top, mid, bot] = this.waterCols;
+    const key = 1.7 * Math.exp(-depth / 40) + .04 * Math.exp(-depth / 400);
+    LU.uKeyCol.value.copy(top).lerp(P.white, .55).multiplyScalar(key);
+    LU.uAmbTop.value.copy(top).multiplyScalar(.75).addScalar(.004);
+    LU.uAmbBot.value.copy(bot).multiplyScalar(.6).addScalar(.002);
+    LU.uFogCol.value.copy(mid).lerp(bot, .35);
+    LU.uFogD.value = lerp(.02, .045, smooth(10, 400, depth));
+    LU.uCaust.value = 1 - smooth(4, 40, depth);
+    LU.uGlow.value = .3 + .7 * smooth(20, 260, depth);
+    LU.uFill.value = .5 * Math.exp(-depth / 260) + .1;
+    LU.uRimCol.value.set('#86ACFF').multiplyScalar(.5 + .6 * smooth(20, 260, depth));
+
+    // ---------- Caméra (parallaxe au pointeur) ----------
+    const cam = this.camera;
+    const inWater = smooth(.6, 1.2, st.s);
+    cam.position.set(st.px * .16 * inWater, -st.py * .1 * inWater, 0);
+    cam.rotation.set(st.pitch, 0, 0);
+    cam.updateMatrixWorld();
+    this.snow.U.uRise.value = st.s * 2.2;
+    this.snow.points.visible = st.camH < 0;
+    this.snow.U.uBright.value = .6 + .6 * smooth(30, 300, depth);
+
+    // ---------- Écrans ----------
+    for (let i = 0; i < this.screens.length; i++) this.layoutScreen(this.screens[i], st.screens[i], st, i);
+
+    // ---------- Post ----------
+    this.bloom.strength = under ? lerp(.45, .9, smooth(20, 300, depth)) : .12;
+    this.bloom.threshold = under ? 1.0 : 1.1;
+    this.bloom.radius = .6;
+    this.grade.uniforms.uTime.value = time;
+    this.grade.uniforms.uVig.value = lerp(.28, .62, smooth(0, 900, depth));
+    this.grade.uniforms.uWarp.value = under ? (1 - smooth(4, 40, depth)) * .7 : 0;
+  }
+
+  layoutScreen(s, p, st, i) {
+    const vis = p > -0.02 && p < 1.02;
+    s.root.visible = vis;
+    if (!vis) { s.hover = 0; return; }
+    const { time, dt } = st;
+    // g : -1 (sous l'écran) → 0 (lévitation) → +1 (au-dessus)
+    const A = .36, B = .64;
+    const g = p < A ? -Math.pow(1 - p / A, 2) : p > B ? Math.pow((p - B) / (1 - B), 2) : 0;
+    const drift = (p - .5) * .05;
+    const ent = p < A ? Math.pow(1 - p / A, 2) : 0;       // 1 → 0 pendant l'entrée
+    const ext = p > B ? Math.pow((p - B) / (1 - B), 2) : 0; // 0 → 1 pendant la sortie
+    const T = 1.75;           // course verticale (en hauteurs d'écran normalisées)
+    const port = this.portrait;
+    const zT = -8;
+    // le texte : couche la plus lointaine, vitesse de référence
+    const tny = port ? .42 : (s.key === 'manta' ? -.12 : 0);
+    const tnx = s.align === 'left' ? (port ? -.86 : -.8) : (port ? .86 : .8);
+    const tr = this.placeText(s, tnx, tny, zT, (g + drift) * T);
+    s.text.U.uOpacity.value = 1;
+    s.text.U.uTint.value.setScalar(.92);
+    s.text.U.uWob.value = .6 + .4 * (1 - LU.uCaust.value);
+    // hover : proximité du pointeur avec l'animal
+    const hv = st.pointer.active ? this.hoverOf(s, st.pointer) : 0;
+    s.hover = lerp(s.hover, hv, 1 - Math.exp(-dt * 4));
+    const H = s.hover;
+    const bob = Math.sin(time * .9 + i) * .012;
+    const look = { x: st.px, y: st.py };
+
+    if (s.key === 'clown') {
+      const z = -4.5, zD = -5.0;
+      const ax = port ? .12 : .4, ay = port ? -.2 : -.1;
+      // anémone (décor) : un peu plus rapide que le texte
+      this.anemone.group.position.set(this.wx(ax, zD), this.wy(ay - .42 + (g + drift) * T * 1.12, zD), zD);
+      this.anemone.group.rotation.set(.38, -.4, .04);
+      this.anemone.group.scale.setScalar(port ? .85 : 1.1);
+      // poisson : arrive à la nage par la droite, plane dans les tentacules, puis file vers le haut à gauche
+      const fx = ax - .19 + ent * .9 - ext * .5, fy = ay - .05 + (g + drift) * T * 1.22 + ext * .25 + bob * 3;
+      this.clownPivot.position.set(this.wx(fx, z), this.wy(fy, z), z);
+      this.clownPivot.scale.setScalar(port ? .85 : 1.25);
+      this.clownPivot.rotation.set(-.04 + look.y * .08, Math.PI - .3 + look.x * .3 + ext * .3, -ext * .35 + Math.sin(time * .6) * .03);
+      this.clown.update(time, { swim: Math.max(ent, ext) + H * .2, turn: Math.sin(time * .4) * .15 + look.x * .2, hover: H });
+      const fl = this.clownPivot.getWorldPosition(new THREE.Vector3());
+      this.anemone.update(time, { sway: Math.sin(time * .3) * .6, fishLocal: this.anemone.group.worldToLocal(fl) });
+    } else if (s.key === 'horse') {
+      const z = -4.6;
+      const hx = port ? -.22 : -.42, hy = port ? -.3 : -.04;
+      const sc = port ? 2.0 : 3.1;
+      const yy = (g + drift) * T * 1.2;
+      this.horse.group.position.set(this.wx(hx, z), this.wy(hy + yy, z) - .45 * sc + bob * 2, z);
+      this.horse.group.scale.setScalar(sc);
+      this.horse.group.rotation.set(.05 + look.y * .05, -.25 + look.x * .25 + ent * .6 - ext * .4, .2 - ent * .3 + ext * .25);
+      this.horse.update(time, { hover: H });
+    } else if (s.key === 'manta') {
+      const z = -6.4;
+      const mx = port ? .1 : .26, my = port ? -.12 : .22;
+      const yy = (g + drift) * T * 1.28;
+      // glisse en diagonale : entre par le bas à droite, sort en haut à gauche
+      this.mantaHead.position.set(this.wx(mx + ent * .55 - ext * .6, z), this.wy(my + yy + ext * .4, z) + bob * 6, z);
+      this.mantaHead.rotation.set(0, 0, .5 + look.x * .1);
+      this.mantaTilt.rotation.set(-.82 + look.y * .1, 0, 0);
+      this.mantaRoll.rotation.set(0, Math.sin(time * .35) * .04, Math.sin(time * .45) * .1 - .38);
+      this.manta.group.scale.setScalar(port ? 2.8 : 4.3);
+      this.manta.update(time, { flap: .35 + Math.max(ent, ext) * .5 + H * .3, dt, hover: H });
+    } else if (s.key === 'jelly') {
+      const z = -5.2;
+      const jx = port ? -.05 : -.46, jy = port ? -.05 : .3;
+      const yy = (g + drift) * T * 1.25;
+      // la méduse se propulse par à-coups : elle monte un peu à chaque contraction
+      const pulseLift = (this.jelly.pulse || 0) * .03;
+      this.jelly.group.position.set(this.wx(jx, z), this.wy(jy + yy + pulseLift, z) + bob * 3, z);
+      this.jelly.group.rotation.set(.34 + look.y * .1, time * .05, -.12 + look.x * .1 + Math.sin(time * .5) * .04);
+      this.jelly.group.scale.setScalar(port ? .75 : 1.0);
+      this.jelly.update(time, { hover: H, lum: 1 });
+    } else if (s.key === 'ticket') {
+      const z = -5.4;
+      const kx = port ? .08 : .46, ky = port ? -.24 : -.04;
+      const yy = (g + drift) * T * 1.2;
+      this.ticket.group.position.set(this.wx(kx, z), this.wy(ky + yy, z) + bob * 2, z);
+      this.ticket.group.rotation.set(.25 + look.y * .06, -.35 + look.x * .2 + ent * .8 - ext * .5, .05 + ent * .2);
+      this.ticket.group.scale.setScalar(port ? .72 : 1);
+      this.ticket.update(time, { hover: H > .5 ? 1 : H * 1.4, dt });
+    }
+  }
+
+  hoverOf(s, ptr) {
+    const o = s.key === 'clown' ? this.clownPivot : s.key === 'horse' ? this.horse.group : s.key === 'manta' ? this.mantaHead : s.key === 'jelly' ? this.jelly.group : this.ticket.ticket;
+    const r = this.project(o);
+    const R = s.key === 'manta' ? this.w * .28 : s.key === 'ticket' ? Math.min(this.w, this.h) * .22 : Math.min(this.w, this.h) * .2;
+    let cy = r.y;
+    if (s.key === 'horse') cy -= this.h * .18;
+    const d = Math.hypot(ptr.x - r.x, ptr.y - cy);
+    return d < R ? 1 - smooth(R * .6, R, d) : 0;
+  }
+
+  render() {
+    this.renderer.setRenderTarget(this.bgRT);
+    this.renderer.render(this.bgScene, this.bgCam);
+    this.renderer.setRenderTarget(null);
+    this.composer.render();
+  }
+}

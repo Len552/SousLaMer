@@ -1,15 +1,22 @@
-# Planète Océan — site immersif (V2)
+# Planète Océan — site immersif (V3, entièrement 3D)
 
-Le site raconte une descente au scroll en 7 écrans, de la surface jusqu'aux rochers des profondeurs. Il n'utilise ni 3D ni bibliothèque : tout tient dans un seul canvas WebGL2 (`js/main.js` et `js/shaders.js`).
+Le site raconte une descente au scroll, de la surface vers les profondeurs. Il ne contient aucune vidéo ni image : tout est modélisé et animé en code avec three.js.
 
-- Les vidéos sont légères (environ 5,5 Mo pour l'ensemble) et gardent leurs couleurs d'origine.
-- Seules les vidéos de l'écran en cours sont lues ; les autres sont mises en pause.
-- Si la machine peine, la résolution s'adapte automatiquement.
-- Le menu est volontairement inactif. Son verre liquide est rendu dans le shader final.
-- Les textes des écrans sont rendus dans la scène, et une copie reste dans le HTML pour l'accessibilité.
+- **Écran 1 et plongée** : le même que dans la première version (mer, horizon, titre flottant avec son reflet, passage sous la surface, regard vers la fenêtre de Snell), sans logo.
+- **Cinq écrans minimalistes**, chacun avec un seul élément 3D et un texte :
+  1. un poisson-clown dans une anémone rose ;
+  2. un hippocampe enroulé sur une branche de gorgone ;
+  3. une raie manta ;
+  4. une méduse bioluminescente ;
+  5. un billet coincé sous des rochers.
+- **Même mécanique sur chaque écran** : l'animal entre, se fige en lévitation en chevauchant légèrement le texte, puis sort au scroll. Le texte, l'animal, le décor et les particules avancent à des vitesses différentes, ce qui crée la parallaxe.
+- **La lumière baisse avec la profondeur.** À mesure qu'on descend, la bioluminescence prend le relais.
+- **Survol** : les animaux réagissent au pointeur. Au survol du billet, le rocher se soulève ; un clic sur le billet mène aux infos pratiques.
+- **Le menu est volontairement inactif** ; seul son effet de verre liquide est visible.
+- **Si la machine peine, la résolution s'adapte automatiquement.**
 
 Pour voir le site, il suffit de servir le dossier avec n'importe quel hébergement statique (GitHub Pages, par exemple).
 
-Pour ouvrir le site directement à une position de scroll donnée, ajouter `?s=` à l'adresse, avec une valeur entre 0 et 10 : par exemple `?s=4.7`.
+Pour ouvrir le site directement à une position de scroll donnée, ajouter `?s=` à l'adresse, avec une valeur en hauteurs d'écran. Par exemple, `?s=1.9` ouvre le poisson-clown et `?s=8.7` la méduse.
 
 Les sources et licences sont détaillées dans `CREDITS.md`.

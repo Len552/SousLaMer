@@ -1,11 +1,12 @@
 import * as THREE from 'three';
+const TAU = Math.PI * 2;
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { worldVert, worldFrag } from './shaders.js?v=20';
-import { LU, Ambient, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, Ticket, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=20';
+import { worldVert, worldFrag } from './shaders.js?v=21';
+import { LU, Ambient, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, Ticket, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=21';
 
 const C = (h) => new THREE.Color(h);
 // palette imposée et dégradés entre ses couleurs
@@ -42,19 +43,12 @@ const AMB = {
     { kind: 4, nx: -.45, ny: .62, z: -17, size: 12, sp: .8, blur: .8, a: .22, seed: 2, asp: 1.5 },
   ],
   horse: [
-    { kind: 1, nx: .32, ny: .58, z: -15, size: 2.4, sp: .85, blur: .7, a: .8, seed: 3, c2: '#86ACFF' },
-    { kind: 1, nx: .6, ny: .82, z: -19, size: 2.2, sp: .8, blur: .8, a: .45, seed: 4, c2: '#86ACFF' },
-    { kind: 1, nx: .92, ny: .3, z: -14, size: 2.6, sp: .85, blur: .7, a: .5, seed: 5, c2: '#86ACFF' },
-    { kind: 2, nx: 1.02, ny: -.8, z: -3.4, size: 2.3, sp: 1.4, blur: 1.2, a: .45, seed: 6, asp: 1.3 },
+    { kind: 4, nx: .6, ny: .55, z: -18, size: 12, sp: .8, blur: .8, a: .18, seed: 3, asp: 1.5 },
   ],
   manta: [
     { kind: 4, nx: .55, ny: .45, z: -19, size: 16, sp: .75, blur: .8, a: .3, seed: 7, asp: 1.5 },
-    { kind: 3, nx: -.85, ny: .72, z: -15, size: 2.2, sp: .85, blur: .7, a: .5, seed: 8, c2: '#86ACFF' },
-    { kind: 3, nx: -.55, ny: -.82, z: -18, size: 1.8, sp: .8, blur: .8, a: .45, seed: 9, c2: '#86ACFF' },
   ],
   jelly: [
-    { kind: 2, nx: .35, ny: .62, z: -16, size: 3.2, sp: .8, blur: .6, a: .55, seed: 10, asp: 1.3 },
-    { kind: 2, nx: -.12, ny: -.72, z: -19, size: 2.6, sp: .78, blur: .7, a: .45, seed: 11, asp: 1.3 },
     { kind: 3, nx: 1.0, ny: -.98, z: -3.2, size: 2.4, sp: 1.45, blur: .9, a: .6, seed: 12, c2: '#86ACFF' },
   ],
   ticket: [
@@ -190,6 +184,18 @@ export class World {
     this.manta = new Manta();
     this.jelly = new Jellyfish({ tentacles: mobile ? 48 : 72 });
     this.ticket = new Ticket();
+    // figurants bleus, petits et fondus dans le décor (arrière-plan, brouillard)
+    const BLUES = ['#86ACFF', '#0021FF', '#081675'];
+    this.extraH = [0, 1, 2, 3, 4].map((k) => ({ o: new Seahorse({ seed: 3 + k * 1.3, variant: k % 2, pal: ['#86ACFF', '#0021FF', '#86ACFF'], lum: .75 }),
+      nx: [-.15, .2, .55, .82, .38][k], z: [-10, -13, -11.5, -14, -16][k], sc: [1.5, 1.1, 1.3, .95, .8][k], d: [0, 2.2, 4.1, 1.2, 5.6][k], dur: [11, 13, 12, 14, 15][k] }));
+    this.extraM = [0, 1, 2].map((k) => ({ o: new Manta({ pal: BLUES, am: .55, lum: .45 }),
+      ny: [.62, -.35, .2][k], z: [-14, -18, -11][k], sc: [1.2, .9, .65][k], dir: [-1, 1, -1][k], d: [.6, 3.4, 6.2][k], dur: [12, 15, 10][k] }));
+    this.extraJ = [0, 1, 2, 3].map((k) => ({ o: new Jellyfish({ tentacles: 18, lite: true, mono: 1, lum: .38 }),
+      nx: [.15, .55, .85, .4][k], ny: [.55, -.45, .25, .05][k], z: [-11, -15, -13, -18][k], sc: [.32, .26, .22, .2][k], ph: k * 1.9 }));
+    for (const e of [...this.extraH, ...this.extraJ]) for (const m of e.o.meshes) m.renderOrder = -3;
+    for (const e of this.extraM) e.o.mesh.renderOrder = -3;
+    this.hs = [{ spin: 0, lift: 0 }, { spin: 0, lift: 0 }];
+    this.jPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0); this.jPt = new THREE.Vector3(); this.jPush = 0;
     this.snow = new Snow({ count: mobile ? 900 : 1800 });
     this.scene.add(this.snow.points, this.bubbles.points, this.trail.points, this.reef.mesh);
 
@@ -213,6 +219,9 @@ export class World {
     sc.deco.add(this.anemone.group);
     // hippocampe sur sa branche
     sh.animal.add(this.horse.group, this.horse2.group);
+    for (const e of this.extraH) sh.deco.add(e.o.group);
+    for (const e of this.extraM) sm.deco.add(e.o.group);
+    for (const e of this.extraJ) sj.deco.add(e.o.group);
     // raie manta : cap → inclinaison → roulis
     this.mantaHead = new THREE.Group(); this.mantaTilt = new THREE.Group(); this.mantaRoll = new THREE.Group();
     this.mantaHead.add(this.mantaTilt); this.mantaTilt.add(this.mantaRoll); this.mantaRoll.add(this.manta.group);
@@ -462,6 +471,9 @@ export class World {
       d.mesh.scale.setScalar(d.size * (d.z < -8 ? 1 : (this.portrait ? .75 : 1)));
     }
     const look = { x: st.px, y: st.py };
+    const seen = p > -.05 && p < 1.2;
+    if (seen && s.t0 == null) s.t0 = time; else if (!seen) s.t0 = null;
+    const el = s.t0 == null ? -1 : time - s.t0;
 
     if (s.key === 'clown') {
       const z = -4.3, zD = -7;
@@ -488,20 +500,40 @@ export class World {
       const yy = (g + drift) * T * 1.2;
       const z = -4.6, hx = port ? -.3 : -.36, hy = port ? -.34 : -.06, sc = port ? 2.0 : 3.1;
       const f1 = Math.sin(time * .55) * .05 + Math.sin(time * .23) * .03;
-      this.horse.group.position.set(this.wx(hx, z), this.wy(hy + yy, z) - .45 * sc + f1, z);
+      // survol prolongé : l'hippocampe pivote sur lui-même et s'élève un peu
+      const spinUpd = (h, hov) => {
+        if (hov > .55) h.spin += dt * 2.6 * hov;
+        else { const tgt = Math.ceil(h.spin / TAU - .02) * TAU; h.spin += (tgt - h.spin) * (1 - Math.exp(-dt * 2.2)); }
+        h.lift = lerp(h.lift, hov > .55 ? 1 : 0, 1 - Math.exp(-dt * 2.5));
+      };
+      spinUpd(this.hs[0], H);
+      this.horse.group.position.set(this.wx(hx, z), this.wy(hy + yy, z) - .45 * sc + f1 + this.hs[0].lift * .22, z);
       this.horse.group.scale.setScalar(sc);
-      this.horse.group.rotation.set(.05 + look.y * .05, -.25 + look.x * .25 + ent * .6 - ext * .4, .12 + Math.sin(time * .4) * .04 - ent * .3 + ext * .25);
+      this.horse.group.rotation.set(.05 + look.y * .05, -.25 + look.x * .25 + ent * .6 - ext * .4 + this.hs[0].spin, .12 + Math.sin(time * .4) * .04 - ent * .3 + ext * .25);
       this.horse.update(time, { hover: H });
       const z2 = -6.2, hx2 = port ? .3 : -.76, hy2 = port ? -.6 : -.3, sc2 = sc * .72;
       const yy2 = (g + drift) * T * 1.08;
       const f2 = Math.sin(time * .47 + 2.1) * .06 + Math.sin(time * .19 + 1.) * .03;
-      this.horse2.group.position.set(this.wx(hx2, z2), this.wy(hy2 + yy2, z2) - .45 * sc2 + f2, z2);
+      spinUpd(this.hs[1], this.h2hover);
+      this.horse2.group.position.set(this.wx(hx2, z2), this.wy(hy2 + yy2, z2) - .45 * sc2 + f2 + this.hs[1].lift * .18, z2);
       this.horse2.group.scale.setScalar(sc2);
-      this.horse2.group.rotation.set(.04 + look.y * .04, -.55 + look.x * .2 + ent * .5 - ext * .3, .08 + Math.sin(time * .33 + 1.) * .05 - ent * .25 + ext * .2);
+      this.horse2.group.rotation.set(.04 + look.y * .04, -.55 + look.x * .2 + ent * .5 - ext * .3 + this.hs[1].spin, .08 + Math.sin(time * .33 + 1.) * .05 - ent * .25 + ext * .2);
       const r2 = this.horseHit(this.horse2), R2 = Math.min(this.w, this.h) * .17;
       const d2 = st.pointer.active ? Math.hypot(st.pointer.x - r2.x, st.pointer.y - r2.y) : 1e9;
       this.h2hover = lerp(this.h2hover, d2 < R2 ? 1 - smooth(R2 * .6, R2, d2) : 0, 1 - Math.exp(-dt * 4));
       this.horse2.update(time, { hover: this.h2hover });
+      // cinq petits hippocampes bleus traversent l'écran de bas en haut, une seule fois
+      for (const e of this.extraH) {
+        const u = el < 0 ? -1 : (el - e.d) / e.dur, G = e.o.group;
+        G.visible = u > 0 && u < 1;
+        if (!G.visible) continue;
+        const ny = lerp(-1.35, 1.25, u) + (g + drift) * T * .9;
+        const sway = Math.sin(time * .6 + e.d) * .04;
+        G.position.set(this.wx((port ? e.nx * .8 : e.nx) + sway, e.z), this.wy(ny, e.z) - .45 * e.sc, e.z);
+        G.scale.setScalar(e.sc * (port ? .7 : 1));
+        G.rotation.set(.1, -.4 + Math.sin(time * .3 + e.d) * .5, .18 + Math.sin(time * .9 + e.d) * .06);
+        e.o.update(time + e.d, { hover: 0 });
+      }
     } else if (s.key === 'manta') {
       const z = -6.4;
       const mx = port ? .1 : .44, my = port ? -.12 : .14;
@@ -513,6 +545,20 @@ export class World {
       this.mantaRoll.rotation.set(0, Math.sin(time * .35) * .04, Math.sin(time * .45) * .1 - .38);
       this.manta.group.scale.setScalar(port ? 2.8 : 4.3);
       this.manta.update(time, { flap: .35 + Math.max(ent, ext) * .5 + H * .3, dt, hover: H });
+      // trois petites raies bleues traversent l'écran dans sa longueur, une seule fois
+      for (const e of this.extraM) {
+        const u = el < 0 ? -1 : (el - e.d) / e.dur, G = e.o.group;
+        G.visible = u > 0 && u < 1;
+        if (!G.visible) continue;
+        const nx = e.dir * lerp(-1.4, 1.4, u);
+        const ny = e.ny + Math.sin(u * 3.1 + e.d) * .08 + (g + drift) * T * .9;
+        G.position.set(this.wx(nx, e.z), this.wy(ny, e.z), e.z);
+        G.scale.setScalar(e.sc * (port ? .6 : 1));
+        // cap dans le sens de la marche, vue de dessous, léger roulis
+        G.rotation.order = 'ZXY';
+        G.rotation.set(-1.2 + Math.sin(time * .5 + e.d) * .06, Math.sin(time * .7 + e.d) * .12, -e.dir * Math.PI / 2 + .1 * e.dir);
+        e.o.update(time + e.d, { flap: .45, dt, hover: 0 });
+      }
     } else if (s.key === 'jelly') {
       const z = -5.2;
       const jx = port ? -.05 : -.46, jy = port ? -.05 : .3;
@@ -523,6 +569,32 @@ export class World {
       this.jelly.group.rotation.set(.34 + look.y * .1, time * .05, -.12 + look.x * .1 + Math.sin(time * .5) * .04);
       this.jelly.group.scale.setScalar(port ? .75 : 1.0);
       this.jelly.update(time, { hover: H, lum: 1 });
+      // les filaments s'écartent sous le pointeur, comme les tentacules de l'anémone
+      const JU = this.jelly.U, jz = this.jelly.group.position.z, sJ = this.jelly.group.scale.x;
+      let near = 0;
+      if (st.pointer.active) {
+        this.ndc.set(st.pointer.x / this.w * 2 - 1, -(st.pointer.y / this.h) * 2 + 1);
+        this.ray.setFromCamera(this.ndc, this.camera);
+        this.jPlane.constant = -jz;
+        if (this.ray.ray.intersectPlane(this.jPlane, this.jPt)) {
+          const jp = this.jelly.group.position, dx = this.jPt.x - jp.x, dy = this.jPt.y - jp.y;
+          near = Math.abs(dx) < 1.5 * sJ && dy < .4 * sJ && dy > -4.4 * sJ ? 1 : 0;
+          if (near) JU.uPtr.value.lerp(this.jPt, JU.uPush.value < .05 ? 1 : 1 - Math.exp(-dt * 10));
+        }
+      }
+      this.jPush = lerp(this.jPush, near, 1 - Math.exp(-dt * (near ? 5 : 1.6)));
+      JU.uPush.value = this.jPush; JU.uPushR.value = .6 * sJ;
+      // petites méduses bleues qui se promènent en arrière-plan
+      for (const e of this.extraJ) {
+        const tt = time * .06 + e.ph, G = e.o.group;
+        const nx = e.nx + Math.sin(tt * 1.3) * .22 + Math.sin(tt * 2.9 + 1.) * .06;
+        const ny = e.ny + Math.sin(tt * .9 + 2.) * .18 + (g + drift) * T * .85;
+        const vx = Math.cos(tt * 1.3) * 1.3 * .22, vy = Math.cos(tt * .9 + 2.) * .9 * .18;
+        G.position.set(this.wx(port ? e.nx * .7 + (nx - e.nx) : nx, e.z), this.wy(ny, e.z) + (e.o.pulse || 0) * .05, e.z);
+        G.scale.setScalar(e.sc * (port ? .7 : 1) * 3);
+        G.rotation.set(.25, time * .04 + e.ph, clamp(-Math.atan2(vx, Math.abs(vy) + .05) * .5, -.5, .5));
+        e.o.update(time * (.9 + e.ph * .05) + e.ph * 3., { hover: 0, lum: 1 });
+      }
     } else if (s.key === 'ticket') {
       // le billet arrive par la droite en ondulant, se fige derrière le titre puis se balance
       const z = -9.6;

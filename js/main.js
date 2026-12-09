@@ -1,4 +1,4 @@
-import { World, SCREENS } from './world.js?v=20';
+import { World, SCREENS } from './world.js?v=21';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -141,7 +141,6 @@ function placeChapters() {
 }
 
 // ---------- Boucle ----------
-const gauge = $('.gauge'), depthVal = $('#depth-val');
 const fixedS = Q.has('s') ? parseFloat(Q.get('s')) : null;
 const fixedT = Q.has('t') ? parseFloat(Q.get('t')) : null;
 if (fixedS != null) requestAnimationFrame(() => scrollTo(0, fixedS * vh));
@@ -189,14 +188,12 @@ function frame(now) {
   }
 
   // ---- profondeur ----
-  gauge.classList.toggle('on', s > 0.8 && s < END - 0.3);
   rail.classList.toggle('on', s > S0 + .3 && s < END - .4);
   placeRail(s);
   if (thumbV) thumbV.textContent = '−' + Math.round(depth).toLocaleString('fr-FR') + ' m';
   // menu : réduit dès qu'on quitte le premier écran, rétabli en y revenant
   const compact = document.body.classList.contains('compact') ? s > START(1) - .15 : s > START(1) + .05;
   document.body.classList.toggle('compact', compact);
-  depthVal.textContent = Math.round(depth).toLocaleString('fr-FR');
 
   // ---- qualité adaptative ----
   // On baisse dès que ça ralentit, et on ne remonte jamais au-dessus d'un niveau qui a déjà ralenti :

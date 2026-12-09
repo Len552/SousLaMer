@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LIB } from './shaders.js?v=20';
+import { LIB } from './shaders.js?v=21';
 
 // ======================================================================
 //  Espèces modélisées en code : géométries procédurales + shaders sur mesure.
@@ -693,8 +693,12 @@ void main(){
 }`;
 
 export class Seahorse {
-  constructor({ seed = 0, variant = 0 } = {}) {
+  constructor({ seed = 0, variant = 0, pal: palIn = null, lum = 1 } = {}) {
     const g = new THREE.Group();
+    Seahorse.cache ??= {};
+    const cached = Seahorse.cache[variant];
+    let geo, finGeo;
+    if (cached) [geo, finGeo] = cached; else {
     // variante : la seconde est plus élancée (museau long, ventre fin, queue plus enroulée)
     const vb = variant ? .78 : 1, vs = variant ? 1.18 : 1, vt = variant ? 2.7 : 2.25;
     // colonne vertébrale : queue libre enroulée en spirale vers l'avant, puis corps, cou, tête
@@ -741,26 +745,29 @@ export class Seahorse {
       p.set(-.045 - r * .03, lerp(.715, .745, s) + r * .01, .02 + .042 + r * .012);
     });
     setPart(pect, 2);
-    const geo = mergeGeometries([tube, eye, eye2, crown], false);
+    geo = mergeGeometries([tube, eye, eye2, crown], false);
+    finGeo = mergeGeometries([dorsal, pect], false);
+    Seahorse.cache[variant] = [geo, finGeo];
+    }
     // couleurs de la méduse ; la variante inverse les rôles (corps magenta, taches cyan)
-    const pal = variant
+    const pal = palIn ? palIn.map(c => new THREE.Color(c)) : variant
       ? [new THREE.Color('#FF00F6'), new THREE.Color('#86ACFF'), new THREE.Color('#B2FF00')]
       : [new THREE.Color('#86ACFF'), new THREE.Color('#FF00F6'), new THREE.Color('#B2FF00')];
-    this.U = { uFlut: { value: variant ? 30 : 24 }, uBreath: { value: 0 }, uHover: { value: 0 }, uSeed: { value: seed }, uLum: { value: 1 },
+    this.U = { uFlut: { value: variant ? 30 : 24 }, uBreath: { value: 0 }, uHover: { value: 0 }, uSeed: { value: seed }, uLum: { value: lum },
       uC1: { value: pal[0] }, uC2: { value: pal[1] }, uC3: { value: pal[2] } };
     const add = { blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide };
     const opaque = new THREE.Mesh(geo, material({ vs: HORSE_VS, fs: HORSE_FS, uniforms: this.U, ...add }));
-    const fins = new THREE.Mesh(mergeGeometries([dorsal, pect], false), material({ vs: HORSE_VS, fs: HORSE_FS, uniforms: this.U, ...add }));
+    const fins = new THREE.Mesh(finGeo, material({ vs: HORSE_VS, fs: HORSE_FS, uniforms: this.U, ...add }));
     opaque.frustumCulled = fins.frustumCulled = false;
     fins.renderOrder = 2;
     g.add(opaque, fins);
-
+    this.meshes = [opaque, fins]; this.lum = lum;
     this.group = g;
   }
   update(time, { hover = 0 }) {
     this.U.uBreath.value = Math.sin(time * 1.6 + this.U.uSeed.value * 2.);
     this.U.uHover.value = hover;
-    this.U.uLum.value = .9 + .1 * Math.sin(time * 1.2 + this.U.uSeed.value * 3.);
+    this.U.uLum.value = this.lum * (.9 + .1 * Math.sin(time * 1.2 + this.U.uSeed.value * 3.));
   }
 }
 
@@ -798,7 +805,7 @@ void main(){
 }`;
 const MANTA_FS = /* glsl */`
 varying float vPart, vSideY;
-uniform float uHover, uLum;
+uniform float uHover, uLum, uAM;
 uniform vec3 uC1, uC2, uC3;
 void main(){
   // matière des hippocampes et de la méduse : chair sombre légèrement translucide, motifs qui émettent la lumière
@@ -860,12 +867,14 @@ void main(){
   float hv = 1. + uHover * 1.8;
   vec3 col = body * alpha + glow * uLum * hv;
   if(any(isnan(col))) col = vec3(0.);
-  gl_FragColor = vec4(max(col, 0.), alpha);
+  gl_FragColor = vec4(max(col, 0.) * uAM, alpha * uAM);
 }`;
 
 export class Manta {
-  constructor() {
+  constructor({ pal = ['#86ACFF', '#FF00F6', '#B2FF00'], am = 1, lum = 1 } = {}) {
     const g = new THREE.Group();
+    let geo = Manta.geo;
+    if (!geo) {
     const surf = (sideY) => {
       const geo = grid(96, 34, (s, t, p) => {
         // densifier au centre
@@ -891,14 +900,17 @@ export class Manta {
     });
     const tail = setPart(sweep(new THREE.CatmullRomCurve3([V3(0, .005, -.33), V3(0, .0, -.55), V3(.02, -.01, -.8), V3(.05, -.02, -1.05)]), 40, 8, (t) => { const r = lerp(.016, .002, t); return [r, r, r]; }), 2, { aSideY: 1 });
     const eyes = [1, -1].map(sd => { const e = new THREE.SphereGeometry(.016, 14, 10); e.translate(sd * .185, .02, .22); return setPart(e, 3, { aSideY: 1 }); });
-    const geo = mergeGeometries([top, bot, ...cephs, tail, ...eyes], false);
-    this.U = { uFlap: { value: 0 }, uAmpW: { value: .2 }, uHover: { value: 0 }, uLum: { value: 1 },
-      uC1: { value: new THREE.Color('#86ACFF') }, uC2: { value: new THREE.Color('#FF00F6') }, uC3: { value: new THREE.Color('#B2FF00') } };
+    geo = Manta.geo = mergeGeometries([top, bot, ...cephs, tail, ...eyes], false);
+    }
+    this.U = { uFlap: { value: 0 }, uAmpW: { value: .2 }, uHover: { value: 0 }, uLum: { value: lum }, uAM: { value: am },
+      uC1: { value: new THREE.Color(pal[0]) }, uC2: { value: new THREE.Color(pal[1]) }, uC3: { value: new THREE.Color(pal[2]) } };
+    this.lum = lum;
     // légèrement translucide, toujours dessinée après le texte : elle reste entièrement au premier plan
     const m = new THREE.Mesh(geo, material({ vs: MANTA_VS, fs: MANTA_FS, uniforms: this.U, side: THREE.DoubleSide,
       transparent: true, depthWrite: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }));
     m.frustumCulled = false; m.renderOrder = 5;
     g.add(m);
+    this.mesh = m;
     this.group = g;
     this.phase = 0;
   }
@@ -907,7 +919,7 @@ export class Manta {
     this.U.uFlap.value = this.phase;
     this.U.uAmpW.value = lerp(.12, .26, flap);
     this.U.uHover.value = hover;
-    this.U.uLum.value = .9 + .1 * Math.sin(time * 1.1);
+    this.U.uLum.value = this.lum * (.9 + .1 * Math.sin(time * 1.1));
   }
 }
 
@@ -916,7 +928,16 @@ export class Manta {
 //  gonades, bras oraux en dentelle et tentacules filamenteux
 // ======================================================================
 const JELLY_COMMON = /* glsl */`
-uniform float uPulse;
+uniform float uPulse, uPush, uPushR;
+uniform vec3 uPtr;
+// au survol, filaments et bras s'écartent du pointeur (calcul dans l'espace monde, face caméra)
+vec3 pushW(vec3 w, float k){
+  vec2 d = w.xy - uPtr.xy; float r = length(d);
+  float f = uPush * k * exp(-r * r / (uPushR * uPushR));
+  w.xy += d / max(r, .03) * f * uPushR * .55;
+  w.z += f * uPushR * .15;
+  return w;
+}
 float pulse(){ return uPulse; }
 vec3 bellPos(float s, float a, float R, float H){
   float c = pulse();
@@ -945,7 +966,7 @@ void main(){
 }`;
 const BELL_FS = /* glsl */`
 varying float vS, vA;
-uniform float uInner, uHover, uLum;
+uniform float uInner, uHover, uLum, uMono;
 void main(){
   vec3 V = normalize(cameraPosition - vW);
   vec3 N = nrm(vN);
@@ -976,6 +997,7 @@ void main(){
   col += lime * rh * 1.4;
   col *= mix(1., .55, uInner);
   col *= uLum * (1. + uHover * .35);
+  col = mix(col, vec3(dot(col, vec3(.3, .5, .2))) * vec3(.12, .32, 1.) * 1.5, uMono);
   if(any(isnan(col))) col = vec3(0.);
   gl_FragColor = vec4(max(col, 0.), 1.);
 }`;
@@ -998,12 +1020,13 @@ void main(){
   vec3 p = c + sd * e * w + frill;
   vO = p;
   vec4 wp = modelMatrix * vec4(p, 1.);
+  wp.xyz = pushW(wp.xyz, smoothstep(.05, .7, t) * .35);
   vW = wp.xyz; vN = normalize(mat3(modelMatrix) * dir);
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`;
 const ARM_FS = /* glsl */`
 varying float vT, vE;
-uniform float uHover, uLum;
+uniform float uHover, uLum, uMono;
 void main(){
   vec3 mag = C_MAG, cyan = C_MIST;
   float edge = pow(abs(vE), 3.);
@@ -1011,51 +1034,68 @@ void main(){
   vec3 col = mix(cyan * .25, mag * .9, edge) * (1. - vT * .75);
   col += mag * edge * fr * .5 * (1. - vT);
   col *= uLum * (1. + uHover * .35);
+  col = mix(col, vec3(dot(col, vec3(.3, .5, .2))) * vec3(.12, .32, 1.) * 1.5, uMono);
   gl_FragColor = vec4(col * .7, 1.);
 }`;
 const TENTJ_VS = JELLY_COMMON + /* glsl */`
 attribute float aK, aT;
 uniform float uR, uH, uLen;
-varying float vT;
+varying float vT, vIn;
 void main(){
   float a = aK * 6.28318;
-  vec3 b = bellPos(1., a, uR, uH);
-  float t = aT; vT = t;
-  float L = uLen * (.75 + .5 * fract(aK * 37.17));
-  vec3 p = b - vec3(0., t * L, 0.);
-  p.xz *= 1. - t * .15;
-  p.x += sin(t * 5.5 - uTime * 1.1 + aK * 40.) * .16 * t * uR;
-  p.z += cos(t * 4.6 - uTime * .9 + aK * 23.) * .16 * t * uR;
-  p.y += pulse() * .12 * t * uR;
+  // ancrage sous le dôme (la tête), visible par transparence, puis descente jusqu'au bord
+  float t0 = .2;
+  vec3 anc = bellPos(.18 + .5 * fract(aK * 13.7), a + .2 * sin(aK * 91.), uR * .8, uH * .8);
+  vec3 rim = bellPos(1., a, uR, uH); rim.xz *= .94;
+  float t = max(aT - t0, 0.) / (1. - t0);
+  vT = t; vIn = 1. - smoothstep(0., t0, aT);
+  vec3 p;
+  if(aT < t0){
+    float u = aT / t0;
+    p = mix(anc, rim, u);
+    p.xz *= 1. - .1 * sin(u * 3.14159);
+  } else {
+    float L = uLen * (.8 + .5 * fract(aK * 37.17));
+    p = rim - vec3(0., t * L, 0.);
+    p.xz *= 1. - t * .15;
+    p.x += sin(t * 5.5 - uTime * 1.1 + aK * 40.) * .16 * t * uR;
+    p.z += cos(t * 4.6 - uTime * .9 + aK * 23.) * .16 * t * uR;
+    p.y += pulse() * .12 * t * uR;
+  }
   vO = p;
   vec4 w = modelMatrix * vec4(p, 1.);
+  w.xyz = pushW(w.xyz, smoothstep(0., .5, t));
   vW = w.xyz; vN = vec3(0., 1., 0.);
   gl_Position = projectionMatrix * viewMatrix * w;
 }`;
 const TENTJ_FS = /* glsl */`
-varying float vT;
-uniform float uLum;
+varying float vT, vIn;
+uniform float uLum, uMono;
 void main(){
   vec3 c = mix(C_MIST, C_MAG, smoothstep(.2, 1., vT));
   float beads = .6 + .4 * sin(vT * 120. - uTime * 3.);
-  gl_FragColor = vec4(c * (1. - vT) * .55 * beads * uLum, 1.);
+  vec3 col = c * (1. - vT) * .55 * beads * uLum * mix(1., .45, vIn);
+  col = mix(col, vec3(dot(col, vec3(.3, .5, .2))) * vec3(.12, .32, 1.) * 1.5, uMono);
+  gl_FragColor = vec4(col, 1.);
 }`;
 
 export class Jellyfish {
-  constructor({ tentacles = 72 } = {}) {
+  constructor({ tentacles = 72, lite = false, mono = 0, lum = 1 } = {}) {
     const g = new THREE.Group();
-    this.U = { uPulse: { value: 0 }, uR: { value: 1 }, uH: { value: .62 }, uLen: { value: 2.6 }, uHover: { value: 0 }, uLum: { value: 1 } };
+    this.U = { uPulse: { value: 0 }, uR: { value: 1 }, uH: { value: .62 }, uLen: { value: 3.3 }, uHover: { value: 0 }, uLum: { value: lum }, uMono: { value: mono },
+      uPtr: { value: new THREE.Vector3(0, 99, 0) }, uPush: { value: 0 }, uPushR: { value: .9 } };
+    this.lum = lum;
     const add = { blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide };
-    const bellG = new THREE.PlaneGeometry(1, 1, 96, 48);
+    const bellG = lite ? new THREE.PlaneGeometry(1, 1, 40, 20) : new THREE.PlaneGeometry(1, 1, 96, 48);
     // uv suffisent : la forme est calculée dans le shader
     const outer = new THREE.Mesh(bellG, material({ vs: BELL_VS, fs: BELL_FS, uniforms: { ...this.U, uInner: { value: 0 } }, ...add }));
     const inner = new THREE.Mesh(bellG, material({ vs: BELL_VS, fs: BELL_FS, uniforms: { ...this.U, uInner: { value: 1 } }, ...add }));
     // bras oraux (4 rubans)
     const arms = [];
-    for (let k = 0; k < 4; k++) { const a = new THREE.PlaneGeometry(1, 1, 8, 120); const n = a.attributes.position.count; a.setAttribute('aK', new THREE.BufferAttribute(new Float32Array(n).fill(k), 1)); arms.push(a); }
+    for (let k = 0; k < 4; k++) { const a = lite ? new THREE.PlaneGeometry(1, 1, 3, 40) : new THREE.PlaneGeometry(1, 1, 8, 120); const n = a.attributes.position.count; a.setAttribute('aK', new THREE.BufferAttribute(new Float32Array(n).fill(k), 1)); arms.push(a); }
     const armM = new THREE.Mesh(mergeGeometries(arms, false), material({ vs: ARM_VS, fs: ARM_FS, uniforms: { ...this.U, uLen: { value: 1.7 } }, ...add }));
     // tentacules marginaux (lignes fines)
-    const segs = 40, pos = [], aK = [], aT = [];
+    const segs = lite ? 24 : 56, pos = [], aK = [], aT = [];
     for (let i = 0; i < tentacles; i++) for (let j = 0; j < segs; j++) {
       for (const jj of [j, j + 1]) { pos.push(0, 0, 0); aK.push(i / tentacles); aT.push(jj / segs); }
     }
@@ -1066,6 +1106,7 @@ export class Jellyfish {
     const tl = new THREE.LineSegments(tg, material({ vs: TENTJ_VS, fs: TENTJ_FS, uniforms: this.U, ...add }));
     for (const o of [outer, inner, armM, tl]) { o.frustumCulled = false; g.add(o); }
     outer.renderOrder = 5; inner.renderOrder = 4; armM.renderOrder = 3; tl.renderOrder = 3;
+    this.meshes = [outer, inner, armM, tl];
     this.group = g;
   }
   update(time, { hover = 0, lum = 1 }) {
@@ -1073,7 +1114,7 @@ export class Jellyfish {
     const c = ph < .28 ? smooth(0, .28, ph) : 1 - smooth(.28, 1, ph);
     this.U.uPulse.value = c;
     this.U.uHover.value = hover;
-    this.U.uLum.value = lum;
+    this.U.uLum.value = lum * this.lum;
     this.pulse = c;
   }
 }

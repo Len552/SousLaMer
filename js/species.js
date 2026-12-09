@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LIB } from './shaders.js?v=9';
+import { LIB } from './shaders.js?v=10';
 
 // ======================================================================
 //  Espèces modélisées en code : géométries procédurales + shaders sur mesure.
@@ -1293,15 +1293,14 @@ const TEXT_VS = /* glsl */`
 varying vec2 vUv2;
 void main(){ vUv2 = uv; vec4 w = modelMatrix * vec4(position, 1.); gl_Position = projectionMatrix * viewMatrix * w; }`;
 const TEXT_FS = /* glsl */`
-uniform sampler2D uMap; uniform float uOpacity, uTime, uWob; uniform vec3 uTint;
+uniform sampler2D uMap; uniform float uOpacity, uWater; uniform vec3 uTint, uFogCol;
 varying vec2 vUv2;
 void main(){
-  vec2 uv = vUv2;
-  // légère réfraction de l'eau sur les contours
-  uv.x += sin(uv.y * 26. + uTime * 1.1) * .0012 * uWob;
-  uv.y += sin(uv.x * 19. - uTime * .9) * .002 * uWob;
-  float a = texture2D(uMap, uv).a;
-  gl_FragColor = vec4(uTint * a * uOpacity, a * uOpacity);
+  // texte rigide (aucune déformation), immergé : absorbé par l'eau et éclairé par le haut
+  float a = texture2D(uMap, vUv2).a;
+  vec3 col = uTint * (.84 + .16 * vUv2.y);
+  col = mix(col, uFogCol * 1.6 + vec3(.02, .04, .1), uWater);
+  gl_FragColor = vec4(col * a * uOpacity, a * uOpacity);
 }`;
 export class TextPlane {
   // lines : [[texte, poids, taille px]], align 'left' | 'right'
@@ -1311,7 +1310,7 @@ export class TextPlane {
     this.tex = new THREE.CanvasTexture(this.cv);
     this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 8;
     this.tex.generateMipmaps = true; this.tex.minFilter = THREE.LinearMipmapLinearFilter;
-    this.U = { uMap: { value: this.tex }, uOpacity: { value: 1 }, uTime: LU.uTime, uWob: { value: 1 }, uTint: { value: new THREE.Color(1, 1, 1) } };
+    this.U = { uMap: { value: this.tex }, uOpacity: { value: 1 }, uWater: { value: .2 }, uFogCol: LU.uFogCol, uTint: { value: new THREE.Color(1, 1, 1) } };
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
       uniforms: this.U, vertexShader: TEXT_VS, fragmentShader: TEXT_FS, transparent: true, depthWrite: false,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,

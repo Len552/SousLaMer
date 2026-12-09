@@ -4,8 +4,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { worldVert, worldFrag } from './shaders.js?v=9';
-import { LU, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, TicketRocks, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=9';
+import { worldVert, worldFrag } from './shaders.js?v=10';
+import { LU, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, TicketRocks, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=10';
 
 const C = (h) => new THREE.Color(h);
 const P = {
@@ -353,7 +353,7 @@ export class World {
     const tr = this.placeText(s, tnx, tny, zT, (g + drift) * T);
     s.text.U.uOpacity.value = 1;
     s.text.U.uTint.value.setScalar(.92);
-    s.text.U.uWob.value = .6 + .4 * (1 - LU.uCaust.value);
+    s.text.U.uWater.value = .22;
     // hover : proximité du pointeur avec l'animal
     const hv = st.pointer.active ? this.hoverOf(s, st.pointer) : 0;
     s.hover = lerp(s.hover, hv, 1 - Math.exp(-dt * 4));

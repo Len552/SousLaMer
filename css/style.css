@@ -23,21 +23,28 @@ body.is-loading #world{opacity:0}
 #world{transition:opacity 1.2s var(--ease)}
 
 /* ---------- En-tête : menu « verre liquide » inerte ---------- */
-.top{position:fixed;z-index:5;top:0;left:0;right:0;display:flex;align-items:center;justify-content:flex-end;padding:24px var(--pad);pointer-events:none}
-.pill{position:relative;display:flex;align-items:center;gap:4px;height:48px;padding:0 8px 0 24px;border-radius:24px;
-  font-size:12px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:#fff;user-select:none;cursor:default;pointer-events:auto;
-  background:linear-gradient(150deg,rgba(255,255,255,.16) 0%,rgba(255,255,255,.05) 40%,rgba(134,172,255,.08) 100%);
-  -webkit-backdrop-filter:blur(12px) saturate(170%);backdrop-filter:blur(12px) saturate(170%);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.38),inset 0 -1px 1px rgba(134,172,255,.14),inset 0 0 24px rgba(134,172,255,.08),0 8px 32px rgba(1,3,16,.25);
-  isolation:isolate;transition:box-shadow .4s var(--ease)}
-.pill::after{content:"";position:absolute;inset:1px;border-radius:inherit;pointer-events:none;z-index:-1;
-  background:radial-gradient(120% 90% at var(--gx,20%) -10%,rgba(255,255,255,.24),transparent 55%);transition:background .3s}
-.pill:hover{box-shadow:inset 0 1px 0 rgba(255,255,255,.5),inset 0 -1px 1px rgba(134,172,255,.2),inset 0 0 32px rgba(134,172,255,.14),0 8px 32px rgba(1,3,16,.3)}
-.pill span{padding:0 12px;white-space:nowrap;opacity:.9;transition:opacity .3s}
-.pill span:hover{opacity:1}
-.pill .x{position:relative;width:32px;height:32px;margin-left:8px;border-radius:16px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.24)}
-.pill .x::before,.pill .x::after{content:"";position:absolute;left:10px;top:15.5px;width:12px;height:1px;background:#fff;transform:rotate(45deg)}
-.pill .x::after{transform:rotate(-45deg)}
+.top{position:fixed;z-index:5;top:0;left:0;right:0;display:flex;align-items:center;gap:12px;padding:20px var(--pad) 0;pointer-events:none}
+.top>*{pointer-events:auto}
+.logo{margin-right:auto;display:block;width:40px;height:40px;color:#fff;opacity:.92;transition:opacity .3s}
+.logo:hover{opacity:1}
+.logo svg{display:block}
+/* Verre liquide (repris de la V1) */
+.glass{position:relative;border-radius:999px;isolation:isolate;
+  background:linear-gradient(150deg,rgba(255,255,255,.16) 0%,rgba(255,255,255,.05) 38%,rgba(134,172,255,.06) 100%);
+  -webkit-backdrop-filter:blur(18px) saturate(170%);backdrop-filter:blur(18px) saturate(170%);
+  border:1px solid rgba(255,255,255,.16);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.38),inset 0 -1px 1px rgba(134,172,255,.10),inset 0 0 24px rgba(134,172,255,.06),0 10px 40px -10px rgba(1,3,16,.55)}
+.glass::after{content:"";position:absolute;inset:1px;border-radius:inherit;pointer-events:none;z-index:-1;
+  background:radial-gradient(120% 80% at var(--gx,20%) -10%,rgba(255,255,255,.22),transparent 55%);transition:background .3s}
+.pill{display:flex;align-items:center;gap:2px;padding:4px 4px 4px 10px;
+  font-size:12px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;user-select:none;cursor:default}
+.pill span{display:inline-flex;align-items:center;height:36px;padding:0 14px;border-radius:999px;white-space:nowrap;color:rgba(255,255,255,.86);transition:color .3s,background .3s}
+.pill span:hover{color:#fff;background:rgba(255,255,255,.08)}
+.pill .pill__ticket{height:36px;padding:0 20px;margin-left:6px;color:#fff;border-color:rgba(255,255,255,.34);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.5),inset 0 -1px 1px rgba(134,172,255,.14),inset 0 0 16px rgba(134,172,255,.1),0 4px 16px -6px rgba(1,3,16,.4)}
+.pill .pill__ticket:hover{background:rgba(178,255,0,.10);border-color:rgba(178,255,0,.5)}
+.x{display:block;flex:none;width:44px;height:44px;cursor:default}
+.x svg{display:block}
 
 /* ---------- Écran 1 (repris de la première version, sans logo) ---------- */
 .hero{position:fixed;inset:0;z-index:2;pointer-events:none;opacity:var(--hero)}
@@ -86,14 +93,15 @@ body.hover-ticket{cursor:pointer}
 
 /* ---------- Responsive ---------- */
 @media (max-width:1100px){
-  .pill span:nth-child(n+2):nth-child(-n+5){display:none}
+  .pill span:not(.pill__ticket){display:none}
+  .pill{padding:4px}
+  .pill .pill__ticket{margin-left:0}
   .grid{grid-template-columns:repeat(2,1fr)}
 }
 @media (max-width:640px){
   :root{--pad:20px}
   .top{padding:16px var(--pad)}
-  .pill{height:40px;padding:0 4px 0 12px}
-  .pill span:first-child{display:none}
+  .top{gap:8px}
   .hero__sub{font-size:12px}
   .infos h2{font-size:40px}
   .grid{grid-template-columns:1fr}

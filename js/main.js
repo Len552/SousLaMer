@@ -1,4 +1,4 @@
-import { World, SCREENS } from './world.js?v=22';
+import { World, SCREENS } from './world.js?v=24';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -31,13 +31,19 @@ function depthAt(s) {
 }
 
 // ---------- Démarrage ----------
+const load = window.__load || { to() {}, done: () => Promise.resolve() };
+load.to(30, 'Préparation de la plongée');
 await Promise.all([
   document.fonts.load('700 96px Inter'), document.fonts.load('300 48px Inter'), document.fonts.load('500 24px Inter'),
 ]).catch(() => {});
 
+load.to(40, 'Modélisation des espèces');
+// laisse le navigateur afficher la progression avant la construction (bloquante) de la scène
+await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 let world;
 try {
   world = new World({ canvas: $('#world'), mobile });
+  load.to(58, 'Mise en lumière');
 } catch (e) {
   console.error(e);
   document.body.classList.add('no-gl');
@@ -165,6 +171,10 @@ function frame(now) {
   const lookUp = smooth(0.5, 1, dive) * (1 - smooth(0.85, 1.55, s));
   const pitch = lerp(-0.035, 0.62, lookUp);
   root.style.setProperty('--hero', (1 - smooth(0.05, 0.4, dive)).toFixed(3));
+  // ouverture après l'écran de chargement : la scène se rapproche, les bandes cinéma se posent
+  const ra = window.__revealAt;
+  const rv = ra == null ? 0 : reduced ? 1 : smooth(0, 1, (now - ra) / 2400);
+  if (rv !== frame.rv) { root.style.setProperty('--rv', rv.toFixed(4)); frame.rv = rv; }
 
   // ---- progression de chaque écran ----
   for (let i = 0; i < N; i++) screens[i] = (s - START(i)) / LEN(i);
@@ -219,9 +229,11 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 if (world) {
-  try { await world.precompile(); } catch (e) { console.warn(e); }
+  try { await world.precompile((k) => load.to(k ? 88 : 74, k ? 'Mise en eau' : 'Mise en lumière')); } catch (e) { console.warn(e); }
 }
-document.body.classList.remove('is-loading');
 last = performance.now();
 requestAnimationFrame(frame);
+// quelques images rendues derrière l'écran de chargement : la scène apparaît sans à-coup
+await new Promise((r) => { let n = 0; const f = () => (++n >= 4 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+load.done();
 window.__ocean = { world, depthAt, END };

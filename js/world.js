@@ -5,8 +5,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { worldVert, worldFrag } from './shaders.js?v=22';
-import { LU, Ambient, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, Ticket, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=22';
+import { worldVert, worldFrag } from './shaders.js?v=24';
+import { LU, Ambient, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, Ticket, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=24';
 
 const C = (h) => new THREE.Color(h);
 // palette imposée et dégradés entre ses couleurs
@@ -58,22 +58,71 @@ const AMB = {
   ],
 };
 
+// Étalonnage « cinéma » (en lumière linéaire, avant le tone mapping) :
+// distorsion d'objectif, aberration chromatique, traînées anamorphiques et reflets internes sur les hautes lumières,
+// courbe de contraste, virage des ombres et des hautes lumières, vignettage ovale, grain de pellicule à 24 i/s.
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uVig: { value: .35 }, uGrain: { value: .035 }, uCA: { value: .0012 }, uWarp: { value: 0 } },
+  uniforms: {
+    tDiffuse: { value: null }, uTime: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) },
+    uVig: { value: .35 }, uGrain: { value: .035 }, uCA: { value: .0012 }, uWarp: { value: 0 }, uDistort: { value: .04 },
+    uStreak: { value: 0 }, uFlare: { value: 0 }, uExpo: { value: 1 }, uContrast: { value: 1.1 },
+    uShadow: { value: new THREE.Color('#081675') }, uHigh: { value: new THREE.Color(1, 1, 1) }, uSat: { value: 1 }, uPx: { value: 1 },
+  },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`,
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uVig, uGrain, uCA, uWarp; varying vec2 vUv;
-    float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+  fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 uRes;
+    uniform float uTime, uVig, uGrain, uCA, uWarp, uDistort, uStreak, uFlare, uExpo, uContrast, uSat, uPx;
+    uniform vec3 uShadow, uHigh; varying vec2 vUv;
+    float h(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+    float luma(vec3 c){ return dot(c, vec3(.2126, .7152, .0722)); }
+    // ne retient que les sources très lumineuses (soleil, bioluminescence)
+    vec3 hot(vec2 uv, float lo, float hi){ vec3 c = texture2D(tDiffuse, clamp(uv, .001, .999)).rgb; return c * smoothstep(lo, hi, luma(c)); }
     void main(){
       vec2 uv = vUv;
+      // eau devant l'objectif (faible profondeur)
       uv += uWarp * vec2(sin(uv.y * 18. + uTime * 1.3), cos(uv.x * 14. + uTime * 1.1)) * .0018;
-      vec2 c = uv - .5;
-      float r2 = dot(c, c);
-      vec2 off = c * uCA * (1. + r2 * 4.);
+      // distorsion en barillet légère
+      vec2 cu = uv - .5;
+      uv = .5 + cu * (1. - uDistort * dot(cu, cu)) / (1. - uDistort * .25);
+      vec2 c = uv - .5; float asp = uRes.x / uRes.y;
+      float r2 = dot(c * vec2(asp, 1.), c * vec2(asp, 1.)) / (asp * asp * .25 + .25);
+      vec2 off = c * uCA * (1. + r2 * 3.);
       vec3 col = vec3(texture2D(tDiffuse, uv + off).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv - off).b);
-      col *= 1. - uVig * smoothstep(.12, .75, r2 * 1.6);
-      float g = h(uv * 1000. + fract(uTime * 7.3)) - .5;
-      col += g * uGrain * (.4 + col);
-      gl_FragColor = vec4(col, 1.);
+      // traînées anamorphiques horizontales
+      if(uStreak > 0.){
+        vec3 s = vec3(0.);
+        for(int i = 1; i <= 4; i++){ float o = float(i * i) * .0075; s += (hot(uv + vec2(o, 0.), 1.7, 4.) + hot(uv - vec2(o, 0.), 1.7, 4.)) / float(i + 1); }
+        col += s * uStreak * vec3(.5, .66, 1.);
+      }
+      // reflets internes de l'objectif (fantômes symétriques par rapport au centre)
+      if(uFlare > 0.){
+        vec2 g = .5 - uv; vec3 f = vec3(0.);
+        for(int i = 1; i <= 3; i++){
+          vec2 gu = uv + g * (float(i) * .58 + .1);
+          float w = pow(max(1. - length(.5 - gu) / .72, 0.), 5.);
+          f += hot(gu, 3., 9.) * w * (i == 2 ? vec3(1., .45, .95) : vec3(.55, .7, 1.));
+        }
+        vec2 hv = normalize(g + 1e-5) * .38;
+        f += hot(uv + hv, 3., 9.) * pow(max(1. - length(.5 - (uv + hv)) / .72, 0.), 3.) * vec3(.6, .75, 1.) * .5;
+        col += f * uFlare * .3;
+      }
+      // exposition, courbe de contraste autour du gris moyen
+      col *= uExpo;
+      col = .18 * pow(max(col, 0.) / .18, vec3(uContrast));
+      float l = luma(col);
+      col = mix(vec3(l), col, uSat);
+      // virage : ombres vers le bleu nuit, hautes lumières légèrement adoucies
+      col += uShadow * .022 * (1. - smoothstep(0., .08, l));
+      col = mix(col, col * uHigh, smoothstep(.35, 2., l) * .35);
+      // vignettage ovale (l'image se resserre vers les bords, comme un objectif ouvert)
+      float v = smoothstep(.3, 1.25, r2);
+      col *= 1. - uVig * v;
+      col = mix(col, vec3(luma(col)), v * uVig * .35);
+      // grain argentique : 24 i/s, grain plus visible dans les tons moyens
+      float fr = floor(uTime * 24.);
+      vec2 gp = floor(gl_FragCoord.xy / max(1., 1.35 * uPx));
+      float g = (h(gp + fr * 17.13) + h(gp * 1.37 + fr * 5.71) - 1.);
+      col += g * uGrain * (.08 + sqrt(max(l, 0.)) * .9);
+      gl_FragColor = vec4(max(col, 0.), 1.);
     }`,
 };
 
@@ -242,9 +291,16 @@ export class World {
   }
 
   // compilation des shaders en amont, sans bloquer la page quand le navigateur le permet
-  async precompile() {
+  async precompile(onStep) {
     const r = this.renderer;
-    if (r.compileAsync) { await r.compileAsync(this.bgScene, this.bgCam); await r.compileAsync(this.scene, this.camera); }
+    if (r.compileAsync) {
+      await r.compileAsync(this.bgScene, this.bgCam); onStep?.(0);
+      // tous les écrans visibles le temps de la compilation : aucun shader compilé en pleine plongée
+      const vis = this.screens.map((s) => s.root.visible);
+      this.screens.forEach((s) => { s.root.visible = true; });
+      await r.compileAsync(this.scene, this.camera); onStep?.(1);
+      this.screens.forEach((s, i) => { s.root.visible = vis[i]; });
+    }
   }
   // changement de qualité : appliqué au début de l'image suivante, juste avant le rendu
   // (sinon le canvas vidé par le redimensionnement s'affiche en noir)
@@ -263,6 +319,7 @@ export class World {
     this.renderer.setPixelRatio(dpr); this.renderer.setSize(w, h, false);
     this.composer.setPixelRatio(dpr); this.composer.setSize(w, h);
     this.bloom.resolution.set(w / 2, h / 2);
+    this.grade.uniforms.uRes.value.set(w, h); this.grade.uniforms.uPx.value = dpr;
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     this.WU.uAspect.value = w / h;
     this.tanF = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
@@ -404,12 +461,23 @@ export class World {
     this.bubbles.points.visible = fxOn; this.reef.mesh.visible = this.reef.mesh.visible && fxOn;
 
     // ---------- Post ----------
-    this.bloom.strength = under ? lerp(.45, .9, smooth(20, 300, depth)) : .12;
-    this.bloom.threshold = under ? 1.0 : 1.1;
-    this.bloom.radius = .6;
-    this.grade.uniforms.uTime.value = time;
-    this.grade.uniforms.uVig.value = lerp(.28, .62, smooth(0, 900, depth));
-    this.grade.uniforms.uWarp.value = under ? (1 - smooth(4, 40, depth)) * .7 : 0;
+    this.bloom.strength = under ? lerp(.5, 1.0, smooth(20, 300, depth)) : .22;
+    this.bloom.threshold = under ? .95 : 1.05;
+    this.bloom.radius = under ? .75 : .55;
+    const G = this.grade.uniforms, rich = this.level >= 2;
+    const deep = smooth(20, 600, depth);
+    G.uTime.value = time;
+    G.uVig.value = under ? lerp(.42, .72, smooth(0, 900, depth)) : .3;
+    G.uWarp.value = under ? (1 - smooth(4, 40, depth)) * .7 : 0;
+    G.uDistort.value = under ? .1 : .035;            // l'eau grossit et courbe un peu l'image
+    G.uCA.value = under ? .0018 : .0011;
+    G.uStreak.value = rich ? (under ? .16 * smooth(120, 400, depth) : .1) : 0;   // traînées : soleil en surface, bioluminescence en profondeur
+    G.uFlare.value = rich ? (under ? .12 * (1 - deep) : 1) : 0;
+    G.uExpo.value = under ? lerp(.9, 1.05, deep) : .95;
+    G.uContrast.value = under ? lerp(1.14, 1.22, deep) : 1.12;
+    G.uSat.value = under ? lerp(.9, 1, deep) : .94;
+    G.uGrain.value = lerp(.05, .075, deep) * (this.level >= 2 ? 1 : .6);
+    G.uHigh.value.setRGB(.96, .97, 1);
   }
 
   // n'envoie au GPU que ce qui est réellement dans le champ (sphères englobantes approximatives)
@@ -458,7 +526,7 @@ export class World {
     const pd = s.text.pad || 0;
     s.rect = { l: l + pd, t: t + pd, r: (a2.x * .5 + .5) * this.w - pd, b: (-a2.y * .5 + .5) * this.h - pd, p, A, B };
     s.text.U.uOpacity.value = 1;
-    s.text.U.uTint.value.setScalar(.92);
+    s.text.U.uTint.value.setScalar(1.08);
     s.text.U.uWater.value = .22;
     // hover : proximité du pointeur avec l'animal
     const hv = st.pointer.active ? this.hoverOf(s, st.pointer) : 0;

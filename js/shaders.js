@@ -52,11 +52,21 @@ vec3 waterNormal(vec2 p, float dist){
   return normalize(mix(n, vec3(0,1,0), smoothstep(60., 600., dist) * .65));
 }
 
+float fbm2(vec2 p){ float a = .5, s = 0.; for(int i = 0; i < 5; i++){ s += a * vnoise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p; a *= .5; } return s; }
 vec3 sky(vec3 rd){
   float e = max(rd.y, 0.);
   vec3 c = mix(uSkyHor, uSkyMid, smoothstep(0., .16, e));
   c = mix(c, uSkyZen, smoothstep(.12, .75, e));
   float sd = max(dot(rd, uSunDir), 0.);
+  // couche de nuages d'altitude : projetée sur un plan, éclairée par le soleil (diffusion vers l'avant)
+  if(rd.y > .015){
+    vec2 cp = rd.xz / (rd.y + .06) * .55 + vec2(uTime * .006, uTime * .002);
+    float n = fbm2(cp * 1.4);
+    float cov = smoothstep(.46, .78, n) * smoothstep(.015, .2, rd.y);
+    float thick = smoothstep(.5, .95, n);
+    vec3 cc = mix(uSkyHor * 1.25, vec3(1.), .55) * (1. - thick * .35) + uSunCol * pow(sd, 8.) * .8 * (1. - thick * .6);
+    c = mix(c, cc, cov * .85);
+  }
   c += uSunCol * (pow(sd, 6.) * .25 + pow(sd, 90.) * 1.2 + pow(sd, 2400.) * 30.);
   // voile de brume au ras de l'horizon
   c = mix(c, uSkyHor * 1.05, exp(-e * 60.) * .55);
@@ -83,8 +93,16 @@ vec4 wmHit(vec3 ro, vec3 rd, out float t){
 
 vec3 waterBody(vec3 rd){
   float up = rd.y;
-  vec3 c = mix(uColBot, uColMid, smoothstep(-.9, .05, up));
-  c = mix(c, uColTop, smoothstep(-.05, .95, up));
+  // dégradé vertical plus marqué : la lumière vient d'en haut, le fond se perd dans le noir
+  vec3 c = mix(uColBot * .7, uColMid, smoothstep(-.85, .1, up));
+  c = mix(c, uColTop * 1.08, pow(smoothstep(-.05, .95, up), .8));
+  // turbidité : nuages de particules en suspension qui dérivent lentement
+  vec3 q = rd * 2.6 + vec3(uTime * .018, uTime * .006, -uTime * .012);
+  float m = vnoise3(q) * .62 + vnoise3(q * 2.3 + 7.) * .38;
+  c *= .86 + .3 * m;
+  // halo du soleil vu à travers l'eau
+  float sg = max(dot(rd, uSunDirU), 0.);
+  c += uColTop * (pow(sg, 6.) * .35 + pow(sg, 40.) * .5) * uRays;
   return c;
 }
 
@@ -160,6 +178,11 @@ vec3 renderAbove(vec3 ro, vec3 rd){
   vec3 hv = normalize(uSunDir - rd);
   float spec = pow(max(dot(n, hv), 0.), 1400.) * 14. + pow(max(dot(n, hv), 0.), 160.) * .25;
   col += uSunCol * spec * (1. - smoothstep(200., 1500., t));
+  // écume sur les crêtes : filaments qui se forment au sommet des vagues et se défont
+  float fn = vnoise(p.xz * 2.2 + vec2(uTime * .15, -uTime * .1)) * .6 + vnoise(p.xz * 6.5 - uTime * .2) * .4;
+  float crest = smoothstep(.16, .42, h) * smoothstep(.42, .75, fn);
+  float foam = crest * (1. - smoothstep(25., 160., t));
+  col = mix(col, mix(uSkyHor, vec3(1.), .6) * (.75 + .35 * max(n.y, 0.)), foam * .55);
   // perspective aérienne vers l'horizon
   col = mix(col, uSkyHor * .95, 1. - exp(-t * .0016));
   return mix(col, txtCol, txtA);
@@ -172,7 +195,8 @@ float shaft(vec2 q){
   float n2 = vnoise(q * 1.25 - vec2(uTime * .045, -uTime * .07));
   float c = 1. - abs(n1 * 2. - 1.);
   float d = 1. - abs(n2 * 2. - 1.);
-  return pow(c, 6.) * .75 + pow(d, 8.) * .5;
+  // rais plus nets et plus contrastés (lumière de film)
+  return pow(c, 9.) * 1.05 + pow(d, 12.) * .7;
 }
 
 vec3 renderUnder(vec3 rd, float lensDepth){
@@ -204,6 +228,8 @@ vec3 renderUnder(vec3 rd, float lensDepth){
       // bord de la fenêtre : transition douce + liseré lumineux
       float edge = smoothstep(.0, .35, tn.y);
       sc = mix(mirror + uColTop * .6, sc, edge);
+      // liseré brillant du cône de Snell (lumière rasante concentrée au bord de la fenêtre)
+      sc += uSkyHor * .4 * (1. - smoothstep(.0, .16, tn.y));
     }
     float fade = exp(-t * (.05 + D * .002)) * uSurf;
     col = mix(col, sc, fade * smoothstep(0., .1, rd.y));
@@ -223,7 +249,9 @@ vec3 renderUnder(vec3 rd, float lensDepth){
       acc += sh * exp(-s * .06) * exp(-k * .028);
     }
     acc *= stepL / 1.3 / 20.;
-    col += mix(uColTop, vec3(.85, .9, 1.), .45) * acc * uRays * 3.2;
+    // les rais sont plus présents quand on regarde vers la lumière (diffusion vers l'avant)
+    float fw = .55 + .9 * pow(max(dot(rd, uSunDirU), 0.), 3.);
+    col += mix(uColTop, vec3(.85, .9, 1.), .5) * acc * uRays * 3.6 * fw;
   }
 
   // retour vers la lumière (écran final)
@@ -289,13 +317,21 @@ vec2 cell2(vec2 p){
   }
   return vec2(d1, d2 - d1);
 }
-// Caustiques projetées depuis la surface
+// Caustiques projetées depuis la surface : réseau lumineux net, comme au fond d'une piscine
+float causticNet(vec2 p){
+  p = mod(p * 6.2832, 6.2832) - 250.;
+  vec2 i = p; float c = 1.;
+  for(int n = 0; n < 4; n++){
+    float t = uTime * .42 * (1. - 3.5 / float(n + 1));
+    i = p + vec2(cos(t - i.x) + sin(t + i.y), sin(t - i.y) + cos(t + i.x));
+    c += 1. / length(vec2(p.x / (sin(i.x + t) / .005), p.y / (cos(i.y + t) / .005)));
+  }
+  c /= 4.; c = 1.17 - pow(c, 1.4);
+  return clamp(pow(abs(c), 8.), 0., 2.);
+}
 float caustic(vec3 p){
-  vec2 q = p.xz * 1.6 + p.y * .35;
-  float a = n2(q + vec2(uTime * .25, uTime * .1));
-  float b = n2(q * 1.7 - vec2(uTime * .18, -uTime * .22) + 4.);
-  float c = 1. - abs(a * 2. - 1.), d = 1. - abs(b * 2. - 1.);
-  return pow(c, 5.) * .7 + pow(d, 7.) * .6;
+  vec2 q = (p.xz + p.y * .35) * .42;
+  return causticNet(q) * 1.15 + causticNet(q * .63 + 3.1) * .35;
 }
 vec3 nrm(vec3 v){ float l = length(v); return l > 1e-6 ? v / l : vec3(0., 1., 0.); }
 // Relief procédural : normale perturbée à partir d'un champ de hauteur
@@ -312,9 +348,16 @@ vec3 shade(vec3 alb, vec3 N, vec3 V, vec3 P, float rough, float sss, vec3 sssCol
   vec3 L = uKeyDir;
   float ndl = dot(N, L);
   float wrap = max((ndl + .45) / 1.45, 0.);
-  float ca = 1. + uCaust * (caustic(P) * 2.2 - .35) * smoothstep(-.2, .6, ndl);
+  // caustiques légèrement irisées (la surface agit comme un prisme)
+  vec3 ca = vec3(1.);
+  if(uCaust > .01){
+    float c1 = caustic(P), c2 = caustic(P + vec3(.035, 0., .02));
+    ca = max(1. + uCaust * (vec3(c2, (c1 + c2) * .5, c1) * 4.6 - .78) * smoothstep(-.2, .6, ndl), .2);
+  }
+  // lumière zénithale : le dessous des animaux reste dans l'ombre (contre-ombrage naturel)
+  float topLit = mix(.45, 1., smoothstep(-.7, .5, N.y));
   vec3 amb = mix(uAmbBot, uAmbTop, N.y * .5 + .5);
-  vec3 col = alb * (uKeyCol * wrap * ca + amb);
+  vec3 col = alb * (uKeyCol * wrap * ca * topLit + amb);
   // lumière douce de mise en valeur (diffusion de l'eau vers l'observateur)
   col += alb * uFill * (.35 + .65 * max(dot(N, V), 0.)) * vec3(.85, .9, 1.);
   // lumière qui traverse les parties fines (nageoires, tentacules)
@@ -324,13 +367,24 @@ vec3 shade(vec3 alb, vec3 N, vec3 V, vec3 P, float rough, float sss, vec3 sssCol
   vec3 H = normalize(L + V);
   float sh = mix(220., 16., rough);
   col += uKeyCol * specAmt * pow(max(dot(N, H), 0.), sh) * (sh + 8.) / 40. * ca;
-  // réflexion de l'eau environnante (fresnel)
-  float fr = pow(1. - max(dot(N, V), 0.), 4.);
+  // film d'eau sur la peau : second reflet très net
+  col += uKeyCol * specAmt * pow(max(dot(N, H), 0.), 900.) * 4. * ca * (1. - rough * .7);
+  // réflexion de l'eau environnante (fresnel de Schlick, peau mouillée)
+  float fr = .03 + .97 * pow(1. - max(dot(N, V), 0.), 5.);
   vec3 R = reflect(-V, N);
   vec3 env = mix(uAmbBot * 1.2, uAmbTop * 2.2 + uKeyCol * .25 * smoothstep(.6, 1., R.y), smoothstep(-.4, .8, R.y));
   col += env * fr * mix(.6, .15, rough) * specAmt;
   return col;
 }
 vec3 rimGlow(vec3 N, vec3 V, vec3 c, float p){ return c * pow(1. - max(dot(N, V), 0.), p) * uGlow; }
-vec3 fogW(vec3 col, vec3 P){ if(any(isnan(col)) || any(isinf(col))) col = vec3(0.); col = max(col, 0.); float d = length(P - cameraPosition); return mix(uFogCol, col, exp(-d * uFogD)); }
+// Eau entre l'objet et la caméra : absorption (le rouge disparaît en premier), puis diffusion
+// (le voile s'éclaire quand on regarde vers la lumière)
+vec3 fogW(vec3 col, vec3 P){
+  if(any(isnan(col)) || any(isinf(col))) col = vec3(0.); col = max(col, 0.);
+  vec3 D = P - cameraPosition; float d = length(D);
+  col *= exp(-d * vec3(.065, .03, .014));
+  float sc = pow(max(dot(D / max(d, 1e-4), uKeyDir), 0.), 5.);
+  vec3 fc = uFogCol * (1. + sc * (1.4 * uFill + .2));
+  return mix(fc, col, exp(-d * uFogD));
+}
 `;

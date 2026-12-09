@@ -9,13 +9,86 @@
 <link rel="preload" href="assets/fonts/inter-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/inter-latin-300-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/inter-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/style.css?v=22">
+<link rel="stylesheet" href="css/style.css?v=24">
 <script type="importmap">
   { "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }
 </script>
 </head>
 <body class="is-loading">
+<!-- Écran de chargement : logo qui se remplit d'eau au rythme du chargement réel -->
+<div id="loader" role="status" aria-live="polite" aria-label="Chargement de l'expérience">
+  <div class="ld-light" aria-hidden="true"></div>
+  <div class="ld-in">
+    <svg class="ld-logo" viewBox="0 0 48 48" aria-hidden="true">
+      <defs>
+        <clipPath id="ld-clip"><circle cx="24" cy="24" r="21.25"/></clipPath>
+        <linearGradient id="ld-water" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#86ACFF"/><stop offset=".35" stop-color="#0021FF"/><stop offset="1" stop-color="#081675"/>
+        </linearGradient>
+      </defs>
+      <g clip-path="url(#ld-clip)">
+        <g class="ld-level"><path class="ld-wave ld-wave--b"/><path class="ld-wave ld-wave--a"/></g>
+      </g>
+      <circle class="ld-ring" cx="24" cy="24" r="22" pathLength="100"/>
+      <path class="ld-swell ld-swell--1" d="M6 27c4.5-4 8.5-4 13 0s8.5 4 13 0 8.5-4 10.5-2" pathLength="100"/>
+      <path class="ld-swell ld-swell--2" d="M9 33c4-3 7.5-3 11.5 0s7.5 3 11.5 0 6.5-2.5 8-1.5" pathLength="100"/>
+    </svg>
+    <p class="ld-title" aria-hidden="true">Planète Océan</p>
+    <div class="ld-meta">
+      <span class="ld-label">Préparation de la plongée</span>
+      <span class="ld-pct"><span class="ld-num">0</span>&#8239;%</span>
+    </div>
+    <div class="ld-bar" aria-hidden="true"><span class="ld-fill"></span><span class="ld-head"></span></div>
+  </div>
+  <p class="ld-foot" aria-hidden="true">Immersion vers les profondeurs</p>
+</div>
+<script>
+// Chargement : l'affichage suit la progression réelle (polices, moteur 3D, compilation des shaders, premières images)
+(function(){
+  var L=document.getElementById('loader'), num=L.querySelector('.ld-num'), lab=L.querySelector('.ld-label'),
+      lvl=L.querySelector('.ld-level'), wa=L.querySelector('.ld-wave--a'), wb=L.querySelector('.ld-wave--b');
+  var reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // titre : une lettre par span, apparition décalée
+  var tt=L.querySelector('.ld-title'), txt=tt.textContent; tt.textContent='';
+  for(var i=0;i<txt.length;i++){var s=document.createElement('span');s.textContent=txt[i]===' '?' ':txt[i];s.style.setProperty('--i',i);tt.appendChild(s);}
+  function wave(amp,len,ph){var d='M'+(-48+ph)+' 0',x=-48+ph;while(x<96){d+=' q'+len/4+' '+(-amp)+' '+len/2+' 0 t'+len/2+' 0';x+=len;}return d+' V60 H'+(-48+ph)+' Z';}
+  wa.setAttribute('d',wave(1.5,16,0)); wb.setAttribute('d',wave(2.2,22,-6));
+  var target=0, cap=12, shown=0, t0=performance.now(), last=t0, ended=false, resolveEnd, endP=new Promise(function(r){resolveEnd=r;});
+  var MIN=2400; // durée minimale : le logo a le temps de se dessiner
+  function frame(now){
+    var dt=Math.min(.1,(now-last)/1000); last=now;
+    // le chargement réel fixe un plancher ; entre deux étapes, l'aiguille avance doucement vers le palier suivant
+    if(target<100) target=Math.min(cap-1,target+dt*(cap-target)*.35);
+    var goal=target>=100&&now-t0<MIN?99:target;
+    shown+=(goal-shown)*(1-Math.exp(-dt*(goal>=100?6:3.2)));
+    if(goal-shown<.05) shown=goal;
+    var p=shown/100;
+    num.textContent=Math.floor(shown+.001);
+    L.style.setProperty('--p',p.toFixed(4));
+    var t=now/1000;
+    lvl.setAttribute('transform','translate('+((t*7)%16).toFixed(2)+' '+(47-p*50).toFixed(2)+')');
+    wb.setAttribute('transform','translate('+((-t*4.4)%22).toFixed(2)+' -.6)');
+    if(shown>=99.95&&target>=100&&!ended){ended=true;exit();return;}
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  function exit(){
+    L.classList.add('out');
+    setTimeout(function(){document.body.classList.remove('is-loading');L.classList.add('iris');window.__revealAt=performance.now();},reduced?0:520);
+    setTimeout(function(){document.body.classList.add('revealed');},reduced?300:1250);
+    setTimeout(function(){L.remove();resolveEnd();},reduced?700:2150);
+  }
+  window.__load={
+    to:function(p,label){target=Math.max(target,p);cap=Math.max(cap,Math.min(100,p+Math.max(8,(100-p)*.5)));if(p>=100)cap=100;if(label)lab.textContent=label;},
+    done:function(){window.__load.to(100,'Immersion');return endP;}
+  };
+  document.addEventListener('DOMContentLoaded',function(){window.__load.to(8);});
+  // filet de sécurité : jamais bloqué sur l'écran de chargement
+  setTimeout(function(){if(!ended)window.__load.done();},30000);
+})();
+</script>
 <canvas id="world" aria-hidden="true"></canvas>
+<div class="bars" aria-hidden="true"></div>
 
 <header class="top">
   <a class="logo" href="#" aria-label="Accueil (logo provisoire)">
@@ -185,6 +258,6 @@
   addEventListener('unhandledrejection',function(e){show(String(e.reason&&e.reason.message||e.reason));});
 })();
 </script>
-<script type="module" src="js/main.js?v=22"></script>
+<script type="module" src="js/main.js?v=24"></script>
 </body>
 </html>

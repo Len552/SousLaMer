@@ -1,7 +1,7 @@
 // Planète Océan — V2
 // Un seul canvas WebGL2. Les vidéos (licence Pexels) sont décodées en niveaux de gris puis
 // recolorées dans la palette par les shaders. Le scroll natif pilote une timeline de 7 écrans.
-import * as S from './shaders.js?v=4';
+import * as S from './shaders.js?v=5';
 
 const $ = (q) => document.querySelector(q);
 const canvas = $('#gl');
@@ -11,7 +11,8 @@ const FIXED_T = params.has('t') ? parseFloat(params.get('t')) : null;
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, premultipliedAlpha: true, powerPreference: 'high-performance' });
-if (!gl) { document.documentElement.classList.add('no-gl'); throw new Error('WebGL2 indisponible'); }
+if (!gl) { document.documentElement.classList.add('no-gl'); window.__poShow && window.__poShow('WebGL2 indisponible dans ce navigateur.'); throw new Error('WebGL2 indisponible'); }
+canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); window.__poShow && window.__poShow('Le contexte WebGL a été perdu (carte graphique saturée ou réinitialisée).'); });
 
 // ------------------------------------------------------------------ outils
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -96,8 +97,8 @@ function resize() {
 // ------------------------------------------------------------------ océan de l'écran 1 : rendu en sous-résolution (couleur + données)
 let oc = null;
 function initOcean() {
-  const k = 0.62;
-  const w = Math.max(2, Math.round(CW * k)), h = Math.max(2, Math.round(CH * k));
+  let k = 0.6; if (W * H * k * k > 9e5) k = Math.sqrt(9e5 / (W * H));
+  const w = Math.max(2, Math.round(W * k * rsAuto)), h = Math.max(2, Math.round(H * k * rsAuto));
   if (!oc) { oc = { col: makeTex(), dat: makeTex(), f: gl.createFramebuffer() }; }
   oc.w = w; oc.h = h;
   gl.bindTexture(gl.TEXTURE_2D, oc.dat); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);

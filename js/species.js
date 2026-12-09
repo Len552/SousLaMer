@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LIB } from './shaders.js?v=28';
+import { LIB } from './shaders.js?v=29';
 
 // ======================================================================
 //  Espèces modélisées en code : géométries procédurales + shaders sur mesure.
@@ -302,10 +302,8 @@ export class Clownfish {
 //  translucidité, occlusion au cœur du buisson, réaction au pointeur
 // ======================================================================
 const TENT_VS = /* glsl */`
-attribute vec3 aBase, aDir; attribute float aLen, aPh, aRad, aAO;
+attribute vec3 aBase, aDir, aOff; attribute float aLen, aPh, aRad, aAO;
 uniform float uSway, uPush; uniform vec3 uFish; uniform mat3 uNM;
-// passages du pointeur : le plus récent et une traîne qui s'efface lentement
-uniform vec3 uRayO[6], uRayD[6]; uniform float uRayK[6];
 varying float vT, vPh, vAO;
 void main(){
   float t = position.y; vT = t; vPh = aPh; vUv = uv;
@@ -321,17 +319,9 @@ void main(){
   // le poisson-clown écarte doucement les tentacules
   vec3 toF = c - uFish; float df = length(toF);
   c += toF / max(df, .001) * uPush * .12 * t * exp(-df * df * 10.);
-  // le pointeur écarte les tentacules comme une main dans un buisson
-  // l'influence est mesurée une seule fois par tentacule (vers les 2/3 de sa longueur),
-  // puis le tentacule entier se courbe en douceur : aucune cassure, retour progressif
-  vec3 cRef = aBase + d * L * .65 + bend * L * .42;
-  vec3 disp = vec3(0.);
-  for(int i = 0; i < 6; i++){
-    vec3 v = cRef - uRayO[i]; vec3 perp = v - dot(v, uRayD[i]) * uRayD[i]; float dl = length(perp);
-    disp += perp / max(dl, 1e-3) * uRayK[i] * exp(-dl * dl / .07);
-  }
-  float dm = length(disp); if(dm > 1.) disp /= dm;
-  c += disp * .085 * t * t * (3. - 2. * t);
+  // le pointeur écarte les tentacules : décalage amorti calculé par tentacule (ressort côté CPU),
+  // appliqué selon une courbe douce de la base à la pointe : aucune cassure, aucun à-coup
+  c += aOff * t * t * (3. - 2. * t);
   vec3 tang = normalize(d * L + bend * L * 2. * t);
   vec3 nx = normalize(cross(tang, up2)), ny = normalize(cross(nx, tang));
   float r = aRad * (1. - .45 * t) * (1. + .5 * smoothstep(.84, .96, t)) * smoothstep(1.02, .93, t);
@@ -419,8 +409,18 @@ export class Anemone {
     const A = (arr, n) => new THREE.InstancedBufferAttribute(new Float32Array(arr), n);
     ig.setAttribute('aBase', A(aBase, 3)); ig.setAttribute('aDir', A(aDir, 3)); ig.setAttribute('aLen', A(aLen, 1));
     ig.setAttribute('aPh', A(aPh, 1)); ig.setAttribute('aRad', A(aRad, 1)); ig.setAttribute('aAO', A(aAO, 1));
+    // point de référence de chaque tentacule (aux 2/3 de sa longueur) et décalage amorti
+    this.n = count; this.ref = new Float32Array(count * 3); this.off = new Float32Array(count * 3); this.vel = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      const L = aLen[i] * .68;
+      this.ref[i * 3] = aBase[i * 3] + aDir[i * 3] * L;
+      this.ref[i * 3 + 1] = aBase[i * 3 + 1] + aDir[i * 3 + 1] * L - .03;
+      this.ref[i * 3 + 2] = aBase[i * 3 + 2] + aDir[i * 3 + 2] * L;
+    }
+    this.aOff = new THREE.InstancedBufferAttribute(this.off, 3); this.aOff.setUsage(THREE.DynamicDrawUsage);
+    ig.setAttribute('aOff', this.aOff); this.moving = false;
     ig.instanceCount = count;
-    this.U = { uSway: { value: 0 }, uPush: { value: 1 }, uFish: { value: V3(0, .3, 0) }, uRayO: { value: Array.from({ length: 6 }, () => V3(0, 0, 50)) }, uRayD: { value: Array.from({ length: 6 }, () => V3(0, 0, -1)) }, uRayK: { value: new Array(6).fill(0) }, uNM: { value: new THREE.Matrix3() } };
+    this.U = { uSway: { value: 0 }, uPush: { value: 1 }, uFish: { value: V3(0, .3, 0) }, uNM: { value: new THREE.Matrix3() } };
     const tents = new THREE.Mesh(ig, material({ vs: TENT_VS, fs: TENT_FS, uniforms: this.U })); tents.frustumCulled = false;
     const dm = new THREE.Mesh(new THREE.SphereGeometry(RC * .97, 48, 32), material({ vs: PLAIN_VS, fs: CORE_FS }));
     dm.position.y = CY;
@@ -433,28 +433,46 @@ export class Anemone {
   pointer(ray, amt, dt = .016) {
     this.group.updateMatrixWorld();
     this.inv.copy(this.group.matrixWorld).invert();
-    const O = this.U.uRayO.value, D = this.U.uRayD.value, K = this.U.uRayK.value;
-    // la traîne s'efface lentement : les tentacules reprennent leur place en 2 à 3 secondes
-    for (let i = 1; i < 6; i++) K[i] *= Math.exp(-dt * .9);
-    K[0] = amt;
-    if (!ray) return null;
-    const o = O[0].copy(ray.origin).applyMatrix4(this.inv);
-    const d = D[0].copy(ray.direction).transformDirection(this.inv);
-    // touffe approchée par une sphère
-    const c = V3(0, .32, 0), rad = 1.02;
-    const oc = o.clone().sub(c), b = oc.dot(d), q = oc.lengthSq() - rad * rad, h = b * b - q;
-    if (h < 0) return null;
-    const t = -b - Math.sqrt(h);
-    if (t < 0) return null;
-    const hitL = o.clone().addScaledVector(d, t + .12);
-    // dépose un point de traîne quand le pointeur s'est déplacé
-    this.trailT = (this.trailT || 0) + dt;
-    if (!this.lastDrop || this.lastDrop.distanceTo(hitL) > .14 || this.trailT > .6) {
-      this.slot = (this.slot || 0) % 5 + 1;
-      O[this.slot].copy(o); D[this.slot].copy(d); K[this.slot] = Math.max(amt, .6);
-      this.lastDrop = hitL.clone(); this.trailT = 0;
+    dt = Math.min(dt, .05);
+    let o = null, d = null, hit = null;
+    if (ray) {
+      o = ray.origin.clone().applyMatrix4(this.inv);
+      d = ray.direction.clone().transformDirection(this.inv);
+      // touffe approchée par une sphère
+      const c = V3(0, .32, 0), rad = 1.02;
+      const oc = o.clone().sub(c), b = oc.dot(d), q = oc.lengthSq() - rad * rad, h = b * b - q;
+      if (h >= 0) { const t = -b - Math.sqrt(h); if (t >= 0) hit = o.clone().addScaledVector(d, t + .12); }
     }
-    return hitL.applyMatrix4(this.group.matrixWorld);
+    if (!this.moving && !hit) return null;
+    // ressort amorti par tentacule : poussée franche mais progressive, retour lent sans rebond
+    const R = this.ref, F = this.off, Vv = this.vel, A = .3, S2 = .11;
+    const kIn = 38, cIn = 2 * Math.sqrt(kIn), kOut = 2.2, cOut = 2.2 * Math.sqrt(kOut);
+    let mx = 0;
+    for (let i = 0; i < this.n * 3; i += 3) {
+      let tx = 0, ty = 0, tz = 0;
+      if (hit && amt > .001) {
+        const vx = R[i] - o.x, vy = R[i + 1] - o.y, vz = R[i + 2] - o.z;
+        const dd = vx * d.x + vy * d.y + vz * d.z;
+        const px = vx - dd * d.x, py = vy - dd * d.y, pz = vz - dd * d.z;
+        const dl2 = px * px + py * py + pz * pz;
+        if (dl2 < S2 * 5) {
+          const dl = Math.sqrt(dl2) + 1e-4, k = amt * A * Math.exp(-dl2 / S2) / dl;
+          // un peu vers l'extérieur de la boule, pour un écartement naturel
+          tx = px * k + R[i] * k * dl * .25; ty = py * k + (R[i + 1] - .32) * k * dl * .25; tz = pz * k + R[i + 2] * k * dl * .25;
+        }
+      }
+      const push = tx * tx + ty * ty + tz * tz > F[i] * F[i] + F[i + 1] * F[i + 1] + F[i + 2] * F[i + 2];
+      const K = push ? kIn : kOut, C = push ? cIn : cOut;
+      for (let j = 0; j < 3; j++) {
+        const tg = j === 0 ? tx : j === 1 ? ty : tz;
+        Vv[i + j] += ((tg - F[i + j]) * K - Vv[i + j] * C) * dt;
+        F[i + j] += Vv[i + j] * dt;
+        const m = Math.abs(F[i + j]) + Math.abs(Vv[i + j]); if (m > mx) mx = m;
+      }
+    }
+    this.moving = mx > 1e-4;
+    this.aOff.needsUpdate = true;
+    return hit ? hit.applyMatrix4(this.group.matrixWorld) : null;
   }
   update(time, { sway = 0, fishLocal }) {
     this.U.uSway.value = sway;

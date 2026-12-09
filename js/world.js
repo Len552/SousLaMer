@@ -6,8 +6,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { worldVert, worldFrag } from './shaders.js?v=28';
-import { LU, Ambient, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, Ticket, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=28';
+import { worldVert, worldFrag, wmOverlayVert, wmOverlayFrag } from './shaders.js?v=29';
+import { LU, Ambient, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, Ticket, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=29';
 
 const C = (h) => new THREE.Color(h);
 // palette imposée et dégradés entre ses couleurs
@@ -208,7 +208,7 @@ export class World {
       uSkyHor: { value: P.glow.clone().lerp(P.white, .12) }, uSunCol: { value: mixC(MIST, C('#ffffff'), .85) },
       uSunDir: { value: new THREE.Vector3(0.52, 0.36, -0.78).normalize() },
       uSunDirU: { value: new THREE.Vector3(0.22, 1.0, -0.42).normalize() },
-      uWM: { value: wmTex }, uWMAmt: { value: 1 }, uWMDist: { value: 16 }, uWMWater: { value: tc.water },
+      uWM: { value: wmTex }, uWMAmt: { value: 1 }, uWMDirect: { value: 0 }, uWMDist: { value: 16 }, uWMWater: { value: tc.water },
       uWMSize: { value: new THREE.Vector2(8, 8 / this.wmAspect) }, uWMOff: { value: new THREE.Vector3() },
       uTorchO: { value: new THREE.Vector3() }, uTorchD: { value: new THREE.Vector3(0, 0, -1) },
       uTorch: { value: 0 }, uTorchCos: { value: Math.cos(0.3) }, uTorchCol: { value: C('#c9d6fc') },
@@ -221,6 +221,9 @@ export class World {
     this.bgRT = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
     this.bgScale = 1;
     this.scene.background = this.bgRT.texture;
+    // titre de la surface : pleine résolution, indépendant de la résolution réduite de la mer
+    this.wmOv = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: this.WU, vertexShader: wmOverlayVert, fragmentShader: wmOverlayFrag, transparent: true, depthWrite: false, depthTest: false }));
+    this.wmOv.frustumCulled = false; this.wmOv.renderOrder = -100; this.scene.add(this.wmOv);
 
     // ---------- Espèces ----------
     this.clown = new Clownfish();
@@ -401,6 +404,7 @@ export class World {
     U.uSurf.value = 1 - smooth(8, 70, depth);
     U.uRays.value = (1 - smooth(25, 420, depth)) * (0.65 + 0.35 * smooth(0, 15, depth));
     U.uWMAmt.value = 1 - smooth(-0.2, -1.4, st.camH);
+    this.wmOv.visible = U.uWMAmt.value > 0 && !under;
     U.uWMOff.value.set(Math.sin(time * 0.31) * 0.05, Math.sin(time * 0.72) * 0.045 + Math.sin(time * 1.13 + 1) * 0.02, Math.sin(time * 0.55) * 0.012);
 
     // ---------- Lumière de l'eau (de plus en plus sombre) ----------

@@ -13,7 +13,7 @@ uniform float uTime, uCamH, uPitch, uTanF, uAspect;
 uniform float uDepth, uSurf, uRays, uLight, uUnder;
 uniform vec3  uColTop, uColMid, uColBot, uSkyZen, uSkyMid, uSkyHor, uSunCol;
 uniform vec3  uSunDir, uSunDirU;
-uniform sampler2D uWM; uniform float uWMAmt, uWMDist, uWMWater; uniform vec2 uWMSize; uniform vec3 uWMOff;
+uniform sampler2D uWM; uniform float uWMAmt, uWMDist, uWMWater, uWMDirect; uniform vec2 uWMSize; uniform vec3 uWMOff;
 uniform vec3  uTorchO, uTorchD; uniform float uTorch, uTorchCos;
 uniform vec3  uTorchCol;
 uniform float uFinal;
@@ -112,7 +112,7 @@ vec3 renderAbove(vec3 ro, vec3 rd){
   float tw; vec4 wm = wmHit(ro, rd, tw);
   if(rd.y >= -1e-4){
     col = sky(rd);
-    if(wm.a > 0.) col = mix(col, vec3(1.) * 1.5, wm.a);
+    if(wm.a > 0.) col = mix(col, vec3(1.) * 1.5, wm.a * uWMDirect);
     return col;
   }
   // intersection avec la houle : marche entre deux plans + dichotomie
@@ -146,7 +146,7 @@ vec3 renderAbove(vec3 ro, vec3 rd){
       txtCol = vec3(1.) * mix(1.05, 1.5, wet);
       float foam = smoothstep(.06, 0., above) * .4;
       txtCol = mix(txtCol, uSkyHor * 2.2, foam);
-      txtA = wm.a * smoothstep(0., .012, above);
+      txtA = wm.a * smoothstep(0., .012, above) * uWMDirect;
     }
   }
 
@@ -286,6 +286,30 @@ void main(){
   gl_FragColor = vec4(col, 1.);
 }
 `;
+
+
+// Titre net : dessiné à pleine résolution par-dessus la mer (rendue, elle, en résolution réduite)
+export const wmOverlayVert = worldVert;
+export const wmOverlayFrag = worldFrag.replace(/void main\(\)\{[\s\S]*$/, `void main(){
+  vec2 uv = vUv * 2. - 1.;
+  vec3 rd = normalize(vec3(uv.x * uTanF * uAspect, uv.y * uTanF, -1.));
+  float cp = cos(uPitch), sp = sin(uPitch);
+  rd = vec3(rd.x, rd.y * cp - rd.z * sp, rd.y * sp + rd.z * cp);
+  vec3 ro = vec3(0., uCamH, 0.);
+  float lensY = uCamH + uv.y * .35;
+  float split = lensY - waves(vec2(uv.x * 1.4, -.6), 6) * .55;
+  if(uUnder > .5 || split <= 0.) discard;
+  float tw; vec4 wm = wmHit(ro, rd, tw);
+  if(wm.a <= 0.) discard;
+  vec3 pw = ro + rd * tw;
+  float above = pw.y - waves(pw.xz, 10);
+  if(above <= 0.) discard;
+  vec3 c = vec3(1.) * mix(1.05, 1.5, smoothstep(0., .22, above));
+  c = mix(c, uSkyHor * 2.2, smoothstep(.06, 0., above) * .4);
+  c = mix(c, uColMid * .6, exp(-abs(split) * 38.) * .65);
+  gl_FragColor = vec4(c, wm.a * smoothstep(0., .012, above));
+}
+`);
 
 // ======================================================================
 //  Bibliothèque commune aux créatures : lumière sous-marine, caustiques,

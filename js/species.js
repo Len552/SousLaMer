@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LIB } from './shaders.js?v=15';
+import { LIB } from './shaders.js?v=16';
 
 // ======================================================================
 //  Espèces modélisées en code : géométries procédurales + shaders sur mesure.
@@ -455,14 +455,14 @@ export class Bubbles {
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('aSize', new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('aAlpha', new THREE.BufferAttribute(this.alpha, 1).setUsage(THREE.DynamicDrawUsage));
-    this.U = { uScale: { value: 500 }, uTint: { value: new THREE.Color(.8, .88, 1) }, uFogCol: LU.uFogCol };
+    this.U = { uScale: { value: 500 }, uTint: { value: new THREE.Color(.8, .88, 1) }, uFogCol: LU.uFogCol, uOff: { value: new THREE.Vector3() } };
     const m = new THREE.ShaderMaterial({
       uniforms: this.U, transparent: true, depthWrite: false,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vertexShader: /* glsl */`
-        attribute float aSize, aAlpha; uniform float uScale; varying float vA, vD;
+        attribute float aSize, aAlpha; uniform float uScale; uniform vec3 uOff; varying float vA, vD;
         void main(){
-          vec4 mv = viewMatrix * vec4(position, 1.);
+          vec4 mv = viewMatrix * vec4(position + uOff, 1.);
           gl_Position = projectionMatrix * mv;
           vA = aAlpha; vD = -mv.z;
           gl_PointSize = aAlpha > 0. ? max(aSize * uScale / -mv.z, 1.5) : 0.;
@@ -532,6 +532,7 @@ export class Bubbles {
 const CHROMIS_VS = /* glsl */`
 attribute vec3 aP, aF; attribute float aS, aPh, aSw;
 attribute float aPart;
+uniform vec3 uOff;
 varying float vPart;
 void main(){
   vec3 p = position; vec3 n = normal; vO = p; vUv = uv; vPart = aPart;
@@ -543,7 +544,7 @@ void main(){
   vec3 f = normalize(aF + vec3(1e-4, 0., 0.));
   vec3 up = normalize(vec3(0., 1., 0.) - f * f.y);
   vec3 sd = cross(f, up);
-  vec3 wp = aP + (f * p.x + up * p.y + sd * p.z) * aS;
+  vec3 wp = aP + uOff + (f * p.x + up * p.y + sd * p.z) * aS;
   vec3 wn = normalize(f * n.x + up * n.y + sd * n.z);
   vW = wp; vN = wn;
   gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.);
@@ -584,7 +585,8 @@ export class ReefFish {
     const IA = (a, n) => new THREE.InstancedBufferAttribute(a, n).setUsage(THREE.DynamicDrawUsage);
     ig.setAttribute('aP', IA(this.P, 3)); ig.setAttribute('aF', IA(this.F, 3)); ig.setAttribute('aS', IA(this.S, 1)); ig.setAttribute('aPh', IA(this.Ph, 1)); ig.setAttribute('aSw', IA(this.Sw, 1));
     ig.instanceCount = max;
-    this.mesh = new THREE.Mesh(ig, material({ vs: CHROMIS_VS, fs: CHROMIS_FS, side: THREE.DoubleSide }));
+    this.U = { uOff: { value: new THREE.Vector3() } };
+    this.mesh = new THREE.Mesh(ig, material({ vs: CHROMIS_VS, fs: CHROMIS_FS, side: THREE.DoubleSide, uniforms: this.U }));
     this.mesh.frustumCulled = false;
     this.fish = Array.from({ length: max }, (_, i) => ({ on: false, p: V3(), v: V3(), age: 0, size: 0, ph: Math.random() * TAU, turn: 0 }));
     this.next = 0;

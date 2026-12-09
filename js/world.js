@@ -4,8 +4,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { worldVert, worldFrag } from './shaders.js?v=15';
-import { LU, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, TicketRocks, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=15';
+import { worldVert, worldFrag } from './shaders.js?v=16';
+import { LU, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, TicketRocks, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=16';
 
 const C = (h) => new THREE.Color(h);
 const P = {
@@ -147,7 +147,7 @@ export class World {
     this.clown = new Clownfish();
     this.anemone = new Anemone({ count: mobile ? 900 : 1400 });
     this.bubbles = new Bubbles({ max: mobile ? 200 : 360 });
-    this.reef = new ReefFish({ max: 30 });
+    this.reef = new ReefFish({ max: 30 }); this.fxOff = new THREE.Vector3(); this.clownSeen = false;
     this.ray = new THREE.Raycaster(); this.ndc = new THREE.Vector2(); this.ptrPrev = null; this.ptrSpeed = 0; this.mouseAmt = 0; this.bubAcc = 0; this.fishCD = 0;
     this.horse = new Seahorse({ seed: 0 }); this.horse2 = new Seahorse({ seed: 1.7, variant: 1 }); this.h2hover = 0;
     this.manta = new Manta();
@@ -320,10 +320,15 @@ export class World {
     this.bubbles.U.uTint.value.copy(this.waterCols[0]).lerp(P.white, .55);
     this.bubbles.update(dt, time);
     this.reef.update(dt, time);
+    this.clownSeen = false;
 
     // ---------- Écrans ----------
     for (let i = 0; i < this.screens.length; i++) this.layoutScreen(this.screens[i], st.screens[i], st, i);
     this.cull();
+    this.bubbles.U.uOff.value.copy(this.fxOff); this.reef.U.uOff.value.copy(this.fxOff);
+    // hors de l'écran de l'algue ou hors de l'eau : ni poissons ni bulles
+    const fxOn = this.clownSeen && st.camH < -0.35;
+    this.bubbles.points.visible = fxOn; this.reef.mesh.visible = this.reef.mesh.visible && fxOn;
 
     // ---------- Post ----------
     this.bloom.strength = under ? lerp(.45, .9, smooth(20, 300, depth)) : .12;
@@ -387,6 +392,9 @@ export class World {
       const S = port ? 4.2 : 6.4;
       const ax = port ? 1.05 : 1.12, ay = port ? -.95 : -1.06;
       this.anemone.group.position.set(this.wx(ax, zD), this.wy(ay + (g + drift) * T * 1.12, zD), zD);
+      // poissons et bulles suivent le décor de l'algue au défilement (jamais dans le ciel)
+      this.fxOff.set(0, this.wy((g + drift) * T * 1.12, zD), 0);
+      this.clownSeen = true;
       this.anemone.group.rotation.set(.16, -.3, .14);
       this.anemone.group.scale.set(S, S, S * .42);
       // poisson : arrive à la nage par la droite, plane au bord de l'anémone, puis file vers le haut à gauche
@@ -465,13 +473,14 @@ export class World {
       // bulles : un filet au repos, une gerbe quand on remue
       this.bubAcc += dt * (1.2 + Math.min(sp, 3000) * .03);
       const n = Math.floor(this.bubAcc); this.bubAcc -= n;
-      if (n) this.bubbles.emit(hit, Math.min(n, 30), .25 + Math.min(sp, 2000) / 4000);
+      const hl = hit.clone().sub(this.fxOff);
+      if (n) this.bubbles.emit(hl, Math.min(n, 30), .25 + Math.min(sp, 2000) / 4000);
       this.fishCD -= dt;
       if (sp > 1100 && this.fishCD <= 0) {
         const away = hit.clone().sub(this.anemone.group.getWorldPosition(new THREE.Vector3())).setY(0).normalize();
         away.x = Math.min(away.x, -.3); away.y = .35; away.z = Math.max(away.z, .25);
-        this.reef.burst(hit, away.normalize(), 3 + Math.floor(Math.random() * 4));
-        this.bubbles.emit(hit, 18, .4);
+        this.reef.burst(hl, away.normalize(), 3 + Math.floor(Math.random() * 4));
+        this.bubbles.emit(hl, 18, .4);
         this.fishCD = .45;
       }
     }

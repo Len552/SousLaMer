@@ -1,4 +1,4 @@
-import { World, SCREENS } from './world.js?v=25';
+import { World, SCREENS } from './world.js?v=26';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -151,7 +151,7 @@ const fixedS = Q.has('s') ? parseFloat(Q.get('s')) : null;
 const fixedT = Q.has('t') ? parseFloat(Q.get('t')) : null;
 if (fixedS != null) requestAnimationFrame(() => scrollTo(0, fixedS * vh));
 let scrollS = (fixedS ?? scrollY / vh) * vh, last = performance.now(), t0 = last;
-const frameTimes = []; let calm = 0, settle = .5, ceiling = 99;
+const frameTimes = []; let calm = 0, settle = 1.2, ceiling = 99, retryAt = 0, retries = 0;
 const screens = new Array(N).fill(0);
 
 function frame(now) {
@@ -206,22 +206,23 @@ function frame(now) {
   document.body.classList.toggle('compact', compact);
 
   // ---- qualité adaptative ----
-  // On baisse dès que ça ralentit, et on ne remonte jamais au-dessus d'un niveau qui a déjà ralenti :
-  // plus d'aller-retour (sources d'à-coups et d'écrans noirs).
+  // On ne baisse la définition que si la lenteur dure (pas pour un à-coup isolé),
+  // et on retente le niveau supérieur après un moment de calme : la netteté revient d'elle-même.
   if (world && fixedS == null && !document.hidden) {
     if (settle > 0) settle -= dt;
     else {
-      frameTimes.push(dt); if (frameTimes.length > 20) frameTimes.shift();
-      // fenêtre courte si c'est très lent (on réagit en moins d'une seconde)
-      const n = frameTimes.length, slow = n >= 5 && [...frameTimes.slice(-5)].sort((a, b) => a - b)[2] > 1 / 12;
-      if (n === 20 || slow) {
-        const win = slow ? frameTimes.slice(-5) : frameTimes;
-        const med = [...win].sort((a, b) => a - b)[win.length >> 1];
-        if (med > 1 / 28 && world.level > 0) {
-          world.setLevel(world.level - (med > 1 / 12 ? 2 : 1));
-          ceiling = world.level; frameTimes.length = 0; settle = .4; calm = 0;
-        } else if (med < 1 / 52 && world.level < ceiling) {
-          if (++calm > 60) { world.setLevel(world.level + 1); frameTimes.length = 0; settle = .4; calm = 0; }
+      frameTimes.push(dt); if (frameTimes.length > 40) frameTimes.shift();
+      const n = frameTimes.length, med = (w) => [...w].sort((a, b) => a - b)[w.length >> 1];
+      const veryslow = n >= 12 && med(frameTimes.slice(-12)) > 1 / 10;
+      if (veryslow || n === 40) {
+        const m = veryslow ? 1 : med(frameTimes);
+        if ((veryslow || m > 1 / 26) && world.level > 0) {
+          world.setLevel(world.level - 1);
+          ceiling = world.level; retryAt = now + (retries++ < 3 ? 8000 : 30000);
+          frameTimes.length = 0; settle = .6; calm = 0;
+        } else if (m < 1 / 48) {
+          if (world.level >= ceiling && now > retryAt) ceiling = world.level + 1;
+          if (world.level < ceiling && ++calm > 90) { world.setLevel(world.level + 1); frameTimes.length = 0; settle = .6; calm = 0; }
         } else calm = 0;
       }
     }

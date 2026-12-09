@@ -331,7 +331,7 @@ float causticNet(vec2 p){
 }
 float caustic(vec3 p){
   vec2 q = (p.xz + p.y * .35) * .42;
-  return causticNet(q) * 1.15 + causticNet(q * .63 + 3.1) * .35;
+  return causticNet(q) * 1.3;
 }
 vec3 nrm(vec3 v){ float l = length(v); return l > 1e-6 ? v / l : vec3(0., 1., 0.); }
 // Relief procédural : normale perturbée à partir d'un champ de hauteur

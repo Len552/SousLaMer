@@ -5,8 +5,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { worldVert, worldFrag } from './shaders.js?v=25';
-import { LU, Ambient, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, Ticket, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=25';
+import { worldVert, worldFrag } from './shaders.js?v=26';
+import { LU, Ambient, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, Ticket, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=26';
 
 const C = (h) => new THREE.Color(h);
 // palette imposée et dégradés entre ses couleurs
@@ -119,7 +119,7 @@ const GradeShader = {
       col = mix(col, vec3(luma(col)), v * uVig * .35);
       // grain argentique : 24 i/s, grain plus visible dans les tons moyens
       float fr = floor(uTime * 24.);
-      vec2 gp = floor(gl_FragCoord.xy / max(1., 1.35 * uPx));
+      vec2 gp = floor(gl_FragCoord.xy);
       float g = (h(gp + fr * 17.13) + h(gp * 1.37 + fr * 5.71) - 1.);
       col += g * uGrain * (.08 + sqrt(max(l, 0.)) * .9);
       gl_FragColor = vec4(max(col, 0.), 1.);
@@ -183,7 +183,7 @@ export class World {
       { dpr: 1.75, bgA: 1, bgU: .45, bloom: true },
     ];
     this.maxLevel = mobile ? 3 : 5;
-    this.level = 2;
+    this.level = mobile ? 2 : 3;
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     r.toneMapping = THREE.NeutralToneMapping;
     r.outputColorSpace = THREE.SRGBColorSpace;
@@ -293,14 +293,12 @@ export class World {
   // compilation des shaders en amont, sans bloquer la page quand le navigateur le permet
   async precompile(onStep) {
     const r = this.renderer;
-    if (r.compileAsync) {
-      await r.compileAsync(this.bgScene, this.bgCam); onStep?.(0);
-      // tous les écrans visibles le temps de la compilation : aucun shader compilé en pleine plongée
-      const vis = this.screens.map((s) => s.root.visible);
-      this.screens.forEach((s) => { s.root.visible = true; });
-      await r.compileAsync(this.scene, this.camera); onStep?.(1);
-      this.screens.forEach((s, i) => { s.root.visible = vis[i]; });
-    }
+    await (r.compileAsync ? r.compileAsync(this.bgScene, this.bgCam) : r.compile(this.bgScene, this.bgCam)); onStep?.(0);
+    // tout est rendu visible le temps de la compilation (écrans et figurants) : aucun shader compilé en pleine plongée
+    const hidden = []; this.scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+    try { await (r.compileAsync ? r.compileAsync(this.scene, this.camera) : r.compile(this.scene, this.camera)); }
+    finally { for (const o of hidden) o.visible = false; }
+    onStep?.(1);
   }
   // changement de qualité : appliqué au début de l'image suivante, juste avant le rendu
   // (sinon le canvas vidé par le redimensionnement s'affiche en noir)
@@ -467,15 +465,15 @@ export class World {
     const G = this.grade.uniforms, rich = this.level >= 2;
     const deep = smooth(20, 600, depth);
     G.uTime.value = time;
-    G.uVig.value = under ? lerp(.42, .72, smooth(0, 900, depth)) : .3;
+    G.uVig.value = under ? lerp(.34, .58, smooth(0, 900, depth)) : .26;
     G.uWarp.value = under ? (1 - smooth(4, 40, depth)) * .7 : 0;
-    G.uDistort.value = under ? .1 : .035;            // l'eau grossit et courbe un peu l'image
+    G.uDistort.value = under ? .025 : .02;           // très légère : une forte distorsion rééchantillonne et floute l'image
     G.uStreak.value = rich && !under ? .1 : 0;   // traînées : seulement l'éclat du soleil en surface (jamais sur les textes)
     G.uFlare.value = rich && !under ? 1 : 0;
     G.uExpo.value = under ? lerp(.9, 1.05, deep) : .95;
     G.uContrast.value = under ? lerp(1.14, 1.22, deep) : 1.12;
     G.uSat.value = under ? lerp(.9, 1, deep) : .94;
-    G.uGrain.value = lerp(.05, .075, deep) * (this.level >= 2 ? 1 : .6);
+    G.uGrain.value = lerp(.014, .022, deep) * (this.level >= 2 ? 1 : .5);
     G.uHigh.value.setRGB(.96, .97, 1);
   }
 

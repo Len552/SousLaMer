@@ -1,4 +1,4 @@
-import { World, SCREENS } from './world.js?v=21';
+import { World, SCREENS } from './world.js?v=22';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -191,8 +191,8 @@ function frame(now) {
   rail.classList.toggle('on', s > S0 + .3 && s < END - .4);
   placeRail(s);
   if (thumbV) thumbV.textContent = '−' + Math.round(depth).toLocaleString('fr-FR') + ' m';
-  // menu : réduit dès qu'on quitte le premier écran, rétabli en y revenant
-  const compact = document.body.classList.contains('compact') ? s > START(1) - .15 : s > START(1) + .05;
+  // menu : réduit dès le passage sous l'eau, rétabli en remontant à la surface
+  const compact = document.body.classList.contains('compact') ? s > .3 : s > .42;
   document.body.classList.toggle('compact', compact);
 
   // ---- qualité adaptative ----

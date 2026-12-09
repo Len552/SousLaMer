@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LIB } from './shaders.js?v=21';
+import { LIB } from './shaders.js?v=22';
 
 // ======================================================================
 //  Espèces modélisées en code : géométries procédurales + shaders sur mesure.
@@ -931,11 +931,19 @@ const JELLY_COMMON = /* glsl */`
 uniform float uPulse, uPush, uPushR;
 uniform vec3 uPtr;
 // au survol, filaments et bras s'écartent du pointeur (calcul dans l'espace monde, face caméra)
-vec3 pushW(vec3 w, float k){
-  vec2 d = w.xy - uPtr.xy; float r = length(d);
-  float f = uPush * k * exp(-r * r / (uPushR * uPushR));
-  w.xy += d / max(r, .03) * f * uPushR * .55;
-  w.z += f * uPushR * .15;
+vec3 pushW(vec3 w, float k, float h){
+  // filaments légers : la partie située sous le pointeur est chassée sur les côtés,
+  // et l'écart grandit vers les pointes (ils s'éventaillent au lieu de faire un tube)
+  float R = uPushR, dx = w.x - uPtr.x;
+  float fx = exp(-dx * dx / (R * R * 1.6));
+  float below = smoothstep(uPtr.y + R * .5, uPtr.y - R * .4, w.y);
+  float deep = clamp((uPtr.y - w.y) / (R * 3.), 0., 1.);
+  float amp = (.6 + .8 * h) * (.55 + 1.1 * deep);
+  float f = uPush * k * fx * below * amp;
+  float side = dx / (abs(dx) + R * .15);
+  w.x += side * f * R * 1.1;
+  w.z += (h - .5) * f * R * 1.4;
+  w.y += f * R * .25 * deep;
   return w;
 }
 float pulse(){ return uPulse; }
@@ -1020,7 +1028,7 @@ void main(){
   vec3 p = c + sd * e * w + frill;
   vO = p;
   vec4 wp = modelMatrix * vec4(p, 1.);
-  wp.xyz = pushW(wp.xyz, smoothstep(.05, .7, t) * .35);
+  wp.xyz = pushW(wp.xyz, smoothstep(.05, .7, t) * .3, fract(aK * .37 + e * .1));
   vW = wp.xyz; vN = normalize(mat3(modelMatrix) * dir);
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`;
@@ -1064,7 +1072,7 @@ void main(){
   }
   vO = p;
   vec4 w = modelMatrix * vec4(p, 1.);
-  w.xyz = pushW(w.xyz, smoothstep(0., .5, t));
+  w.xyz = pushW(w.xyz, smoothstep(0., .5, t), fract(aK * 71.3));
   vW = w.xyz; vN = vec3(0., 1., 0.);
   gl_Position = projectionMatrix * viewMatrix * w;
 }`;

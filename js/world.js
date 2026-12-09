@@ -6,8 +6,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { worldVert, worldFrag, wmOverlayVert, wmOverlayFrag } from './shaders.js?v=30';
-import { LU, Ambient, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, Ticket, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=30';
+import { worldVert, worldFrag, wmOverlayVert, wmOverlayFrag } from './shaders.js?v=31';
+import { LU, Ambient, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, Ticket, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=31';
 
 const C = (h) => new THREE.Color(h);
 // palette imposée et dégradés entre ses couleurs
@@ -50,7 +50,7 @@ const AMB = {
     { kind: 4, nx: .55, ny: .45, z: -19, size: 16, sp: .75, blur: .8, a: .3, seed: 7, asp: 1.5 },
   ],
   jelly: [
-    { kind: 3, nx: 1.0, ny: -.98, z: -3.2, size: 2.4, sp: 1.45, blur: .9, a: .6, seed: 12, c2: '#86ACFF' },
+    { kind: 3, nx: 1.0, ny: -.98, z: -3.2, size: 2.4, sp: 1.45, blur: .9, a: .36, seed: 12, c2: '#86ACFF' },
   ],
   ticket: [
     { kind: 0, nx: .62, ny: -.75, z: -12, size: 3, sp: .95, blur: .6, a: .6, seed: 13 },
@@ -460,6 +460,13 @@ export class World {
     this.clownSeen = false;
 
     // ---------- Écrans ----------
+    // part de « pause » de l'écran courant : 1 quand un titre est posé, 0 en transition
+    let hold = 0;
+    for (let i = 0; i < this.screens.length; i++) {
+      const sc = this.screens[i], p = st.screens[i], A = sc.A ?? .34, B = sc.B ?? .66;
+      hold = Math.max(hold, smooth(A - .08, A, p) * (1 - smooth(B, B + .08, p)));
+    }
+    this.holdAmt = hold;
     for (let i = 0; i < this.screens.length; i++) this.layoutScreen(this.screens[i], st.screens[i], st, i);
     this.cull();
     this.bubbles.U.uOff.value.copy(this.fxOff); this.reef.U.uOff.value.copy(this.fxOff);
@@ -475,8 +482,9 @@ export class World {
     const deep = smooth(20, 600, depth);
     G.uTime.value = time;
     G.uVig.value = under ? lerp(.34, .58, smooth(0, 900, depth)) : .26;
-    G.uWarp.value = under ? (1 - smooth(4, 40, depth)) * .7 : 0;
-    G.uDistort.value = under ? .025 : .02;           // très légère : une forte distorsion rééchantillonne et floute l'image
+    // l'eau devant l'objectif ne trouble l'image que pendant les transitions : un titre posé reste immobile et net
+    G.uWarp.value = under ? (1 - smooth(4, 40, depth)) * .7 * (1 - this.holdAmt) : 0;
+    G.uDistort.value = under ? 0 : .02;           // très légère : une forte distorsion rééchantillonne et floute l'image
     G.uStreak.value = rich && !under ? .1 : 0;   // traînées : seulement l'éclat du soleil en surface (jamais sur les textes)
     G.uFlare.value = rich && !under ? 1 : 0;
     G.uExpo.value = under ? lerp(.9, 1.05, deep) : .95;
@@ -523,7 +531,8 @@ export class World {
     // le texte : couche la plus lointaine, vitesse de référence
     const tny = port ? .4 : .22;
     const tnx = s.align === 'left' ? (port ? -.86 : -.8) : (port ? .86 : .8);
-    const tr = this.placeText(s, tnx, tny, zT, (g + drift) * T);
+    // le titre ne dérive pas pendant la pause : il reste parfaitement fixe tant que l'écran l'est
+    const tr = this.placeText(s, tnx, tny, zT, g * T);
     // rectangle du titre à l'écran (px CSS) : l'interface HTML s'y accroche
     const m = s.text.mesh, hw = m.scale.x / 2, hh = m.scale.y / 2;
     const a1 = this.v.set(m.position.x - hw, m.position.y + hh, m.position.z).project(this.camera);
@@ -532,7 +541,7 @@ export class World {
     const pd = s.text.pad || 0;
     s.rect = { l: l + pd, t: t + pd, r: (a2.x * .5 + .5) * this.w - pd, b: (-a2.y * .5 + .5) * this.h - pd, p, A, B };
     s.text.U.uOpacity.value = 1;
-    s.text.U.uTint.value.setScalar(1.08);
+    s.text.U.uTint.value.setScalar(.98);   // sous le seuil du halo lumineux : contours nets
     s.text.U.uWater.value = .22;
     // hover : proximité du pointeur avec l'animal
     const hv = st.pointer.active ? this.hoverOf(s, st.pointer) : 0;

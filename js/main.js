@@ -1,4 +1,4 @@
-import { World, SCREENS } from './world.js?v=30';
+import { World, SCREENS } from './world.js?v=31';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -10,7 +10,7 @@ const mobile = matchMedia('(max-width: 820px), (pointer: coarse)').matches;
 const root = document.documentElement;
 
 // ---------- Chronologie du défilement (en hauteurs d'écran) ----------
-const S0 = 0.62;         // fin de la plongée : le premier animal commence à entrer
+const S0 = 0.4;          // fin de la plongée : le premier animal commence à entrer
 const L = 2.0;           // longueur d'un écran (entrée, lévitation, sortie)
 const LT = 2.8;          // le dernier écran (billet) s'accorde une pause plus longue
 const D = 1.55;          // écart entre deux écrans : l'écran suivant entre pendant que le précédent sort
@@ -168,7 +168,7 @@ function frame(now) {
   const dive = clamp(s / 0.6);
   const e = smooth(0.18, 0.95, dive);
   const camH = lerp(1.55, -1.8, e) + (reduced ? 0 : Math.sin(time * 0.6) * 0.04 * (1 - e));
-  const lookUp = smooth(0.5, 1, dive) * (1 - smooth(0.85, 1.55, s));
+  const lookUp = smooth(0.5, 1, dive) * (1 - smooth(0.62, 1.05, s));
   const pitch = lerp(-0.035, 0.62, lookUp);
   root.style.setProperty('--hero', (1 - smooth(0.05, 0.4, dive)).toFixed(3));
   // ouverture après l'écran de chargement : la scène se rapproche, les bandes cinéma se posent

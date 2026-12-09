@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LIB } from './shaders.js?v=30';
+import { LIB } from './shaders.js?v=31';
 
 // ======================================================================
 //  Espèces modélisées en code : géométries procédurales + shaders sur mesure.
@@ -1382,7 +1382,7 @@ void main(){
     float dome = smoothstep(1. + uBlur * .2, .85 - uBlur * .2, r) * cut;
     vec2 cc = cel(d * 9.);
     float spots = smoothstep(.22 + uBlur * .1, .05, cc.x) * step(.35, cc.y);
-    col += uCol1 * dome * (.35 + .4 * (1. - r)) + mix(uCol2, vec3(1.), .4) * spots * dome * .8;
+    col += uCol1 * dome * (.28 + .3 * (1. - r)) + mix(uCol2, vec3(1.), .1) * spots * dome * .38;
     col += uCol1 * soft(r - 1., .03) * cut * .6;
     // bras oraux sous l'ombrelle
     float arms = smoothstep(.4, .0, abs(q.x + sin(q.y * 6. + t) * .05)) * smoothstep(-.9, -.35, q.y) * step(q.y, c.y - .15);

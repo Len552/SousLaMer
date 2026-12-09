@@ -4,8 +4,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { worldVert, worldFrag } from './shaders.js?v=13';
-import { LU, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, TicketRocks, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=13';
+import { worldVert, worldFrag } from './shaders.js?v=14';
+import { LU, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, TicketRocks, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=14';
 
 const C = (h) => new THREE.Color(h);
 const P = {
@@ -323,6 +323,7 @@ export class World {
 
     // ---------- Écrans ----------
     for (let i = 0; i < this.screens.length; i++) this.layoutScreen(this.screens[i], st.screens[i], st, i);
+    this.cull();
 
     // ---------- Post ----------
     this.bloom.strength = under ? lerp(.45, .9, smooth(20, 300, depth)) : .12;
@@ -333,8 +334,27 @@ export class World {
     this.grade.uniforms.uWarp.value = under ? (1 - smooth(4, 40, depth)) * .7 : 0;
   }
 
+  // n'envoie au GPU que ce qui est réellement dans le champ (sphères englobantes approximatives)
+  cull() {
+    if (!this.cullList) {
+      this.frustum = new THREE.Frustum(); this.pm = new THREE.Matrix4(); this.cs = new THREE.Sphere();
+      this.cullList = [[this.anemone.group, new THREE.Vector3(0, .32, 0), 1.25], [this.horse.group, new THREE.Vector3(.05, .4, 0), .62], [this.horse2.group, new THREE.Vector3(.05, .4, 0), .62]];
+    }
+    this.camera.updateMatrixWorld();
+    this.pm.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
+    this.frustum.setFromProjectionMatrix(this.pm);
+    for (const [o, c, r] of this.cullList) {
+      o.visible = true;
+      o.updateMatrixWorld();
+      this.cs.center.copy(c).applyMatrix4(o.matrixWorld);
+      this.cs.radius = r * o.matrixWorld.getMaxScaleOnAxis();
+      o.visible = this.frustum.intersectsSphere(this.cs);
+    }
+  }
+
   layoutScreen(s, p, st, i) {
-    const vis = p > -0.02 && p < 1.02;
+    // l'écran reste actif un peu après sa sortie : les grands éléments (l'algue) sont encore dans le champ
+    const vis = p > -0.02 && p < 1.22;
     s.root.visible = vis;
     if (!vis) { s.hover = 0; return; }
     const { time, dt } = st;

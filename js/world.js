@@ -4,8 +4,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { worldVert, worldFrag } from './shaders.js?v=18';
-import { LU, Ambient, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, TicketRocks, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=18';
+import { worldVert, worldFrag } from './shaders.js?v=19';
+import { LU, Ambient, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, Ticket, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=19';
 
 const C = (h) => new THREE.Color(h);
 // palette imposée et dégradés entre ses couleurs
@@ -118,12 +118,13 @@ function titleCanvas() {
 }
 
 // Écrans : un animal, un texte, la même mécanique (entrée → lévitation → sortie)
+// A–B : phase de lévitation (part de la progression de l'écran) ; le billet s'offre une pause plus longue
 export const SCREENS = [
-  { key: 'clown', depth: 6, align: 'left', lines: [['Vivez l’océan', 700, 96], ['de l’intérieur', 700, 96]] },
-  { key: 'horse', depth: 22, align: 'right', wrap: 760, lines: [['Un voyage entre émerveillement et découverte, qui révèle toute la richesse des océans et invite aussi à prendre conscience de leur fragilité.', 300, 48]] },
-  { key: 'manta', depth: 70, align: 'left', lines: [['Les géants des mers,', 700, 96], ['grandeur nature', 700, 96]] },
-  { key: 'jelly', depth: 280, align: 'right', lines: [['Des effets', 700, 80], ['scénographiques', 700, 80], ['renforçant l’immersion', 700, 80]] },
-  { key: 'ticket', depth: 820, align: 'left', lines: [['Un voyage', 700, 96], ['spectaculaire', 700, 96], ['à 360°', 700, 96]] },
+  { key: 'clown', depth: 6, align: 'left', lines: [['Vivez l’océan', 700, 80], ['de l’intérieur', 700, 80]] },
+  { key: 'horse', depth: 22, align: 'right', lines: [['Émerveillement', 700, 80], ['et découverte', 700, 80]] },
+  { key: 'manta', depth: 70, align: 'left', lines: [['Les géants des mers,', 700, 80], ['grandeur nature', 700, 80]] },
+  { key: 'jelly', depth: 280, align: 'right', lines: [['Des effets', 700, 80], ['scénographiques', 700, 80]] },
+  { key: 'ticket', depth: 820, align: 'left', A: .26, B: .84, lines: [['Un voyage', 700, 80], ['spectaculaire à 360°', 700, 80]] },
 ];
 
 export class World {
@@ -186,7 +187,7 @@ export class World {
     this.horse = new Seahorse({ seed: 0 }); this.horse2 = new Seahorse({ seed: 1.7, variant: 1 }); this.h2hover = 0;
     this.manta = new Manta();
     this.jelly = new Jellyfish({ tentacles: mobile ? 48 : 72 });
-    this.ticket = new TicketRocks();
+    this.ticket = new Ticket();
     this.snow = new Snow({ count: mobile ? 900 : 1800 });
     this.scene.add(this.snow.points, this.bubbles.points, this.reef.mesh);
 
@@ -406,18 +407,26 @@ export class World {
     if (!vis) { s.hover = 0; return; }
     const { time, dt } = st;
     // g : -1 (sous l'écran) → 0 (lévitation) → +1 (au-dessus)
-    const A = .36, B = .64;
+    const A = s.A ?? .34, B = s.B ?? .66;
     const g = p < A ? -Math.pow(1 - p / A, 2) : p > B ? Math.pow((p - B) / (1 - B), 2) : 0;
-    const drift = (p - .5) * .05;
+    // dérive continue pendant la lévitation : le défilement produit toujours un mouvement
+    const drift = (p - .5) * (s.key === 'ticket' ? .06 : .16);
     const ent = p < A ? Math.pow(1 - p / A, 2) : 0;       // 1 → 0 pendant l'entrée
     const ext = p > B ? Math.pow((p - B) / (1 - B), 2) : 0; // 0 → 1 pendant la sortie
     const T = 1.75;           // course verticale (en hauteurs d'écran normalisées)
     const port = this.portrait;
     const zT = -8;
     // le texte : couche la plus lointaine, vitesse de référence
-    const tny = port ? .42 : (s.key === 'manta' ? -.12 : 0);
+    const tny = port ? .4 : .22;
     const tnx = s.align === 'left' ? (port ? -.86 : -.8) : (port ? .86 : .8);
     const tr = this.placeText(s, tnx, tny, zT, (g + drift) * T);
+    // rectangle du titre à l'écran (px CSS) : l'interface HTML s'y accroche
+    const m = s.text.mesh, hw = m.scale.x / 2, hh = m.scale.y / 2;
+    const a1 = this.v.set(m.position.x - hw, m.position.y + hh, m.position.z).project(this.camera);
+    const l = (a1.x * .5 + .5) * this.w, t = (-a1.y * .5 + .5) * this.h;
+    const a2 = this.v.set(m.position.x + hw, m.position.y - hh, m.position.z).project(this.camera);
+    const pd = s.text.pad || 0;
+    s.rect = { l: l + pd, t: t + pd, r: (a2.x * .5 + .5) * this.w - pd, b: (-a2.y * .5 + .5) * this.h - pd, p, A, B };
     s.text.U.uOpacity.value = 1;
     s.text.U.uTint.value.setScalar(.92);
     s.text.U.uWater.value = .22;
@@ -436,8 +445,8 @@ export class World {
     if (s.key === 'clown') {
       const z = -4.3, zD = -7;
       // anémone géante : déborde à droite, occupe toute la hauteur et la moitié de la largeur
-      const S = port ? 4.2 : 6.4;
-      const ax = port ? 1.05 : 1.12, ay = port ? -.95 : -1.06;
+      const S = port ? 3.4 : 6.4;
+      const ax = port ? 1.1 : 1.12, ay = port ? -1.25 : -1.06;
       this.anemone.group.position.set(this.wx(ax, zD), this.wy(ay + (g + drift) * T * 1.12, zD), zD);
       // poissons et bulles suivent le décor de l'algue au défilement (jamais dans le ciel)
       this.fxOff.set(0, this.wy((g + drift) * T * 1.12, zD), 0);
@@ -474,7 +483,7 @@ export class World {
       this.horse2.update(time, { hover: this.h2hover });
     } else if (s.key === 'manta') {
       const z = -6.4;
-      const mx = port ? .1 : .26, my = port ? -.12 : .22;
+      const mx = port ? .1 : .44, my = port ? -.12 : .14;
       const yy = (g + drift) * T * 1.28;
       // glisse en diagonale : entre par le bas à droite, sort en haut à gauche
       this.mantaHead.position.set(this.wx(mx + ent * .55 - ext * .6, z), this.wy(my + yy + ext * .4, z) + bob * 6, z);
@@ -494,14 +503,19 @@ export class World {
       this.jelly.group.scale.setScalar(port ? .75 : 1.0);
       this.jelly.update(time, { hover: H, lum: 1 });
     } else if (s.key === 'ticket') {
-      const z = -5.4;
-      const kx = port ? .08 : .46, ky = port ? -.24 : -.04;
-      const yy = (g + drift) * T * 1.2;
-      this.ticket.group.position.set(this.wx(kx, z), this.wy(ky + yy, z) + bob * 2, z);
-      this.ticket.group.rotation.set(.25 + look.y * .06, -.35 + look.x * .2 + ent * .8 - ext * .5, .05 + ent * .2);
-      this.ticket.group.scale.setScalar(port ? .72 : 1);
-      this.ticket.update(time, { hover: H > .5 ? 1 : H * 1.4, dt });
-    }
+      // le billet arrive par la droite en ondulant, se fige derrière le titre puis se balance
+      const z = -9.6;
+      const kx = port ? .1 : .32, ky = port ? -.66 : .06;
+      const enter = p < A ? Math.pow(1 - p / A, 1.6) : 0;
+      const xx = kx + enter * 1.9;
+      const yy = (p > B ? g : 0) * T * 1.05 + drift * T;
+      const sc = port ? .62 : 1.12;
+      this.ticket.group.position.set(this.wx(xx, z), this.wy(ky + yy, z) + Math.sin(time * .7) * .06, z);
+      this.ticket.group.rotation.set(-.12 + look.y * .05 + Math.sin(time * .5) * .03, -.28 + look.x * .1 + enter * .4, .07 + Math.sin(time * .8) * .045 - enter * .1);
+      this.ticket.group.scale.setScalar(sc);
+      const spd = Math.abs((enter - (this.tkEnterPrev ?? enter)) / Math.max(dt, 1e-3)); this.tkEnterPrev = enter;
+      this.ticket.update(time, { hover: H > .5 ? 1 : H * 1.4, wave: .05 + enter * .28 + Math.min(spd, 2) * .1, speed: Math.min(spd, 2), dt });
+  }
   }
 
   // Main dans le buisson : les tentacules s'écartent, des bulles s'échappent,
@@ -541,9 +555,9 @@ export class World {
   }
 
   hoverOf(s, ptr) {
-    const o = s.key === 'clown' ? this.clownPivot : s.key === 'horse' ? this.horse.group : s.key === 'manta' ? this.mantaHead : s.key === 'jelly' ? this.jelly.group : this.ticket.ticket;
+    const o = s.key === 'clown' ? this.clownPivot : s.key === 'horse' ? this.horse.group : s.key === 'manta' ? this.mantaHead : s.key === 'jelly' ? this.jelly.group : this.ticket.group;
     const r = this.project(o);
-    const R = s.key === 'manta' ? this.w * .28 : s.key === 'ticket' ? Math.min(this.w, this.h) * .22 : Math.min(this.w, this.h) * .2;
+    const R = s.key === 'manta' ? this.w * .28 : s.key === 'ticket' ? Math.min(this.w, this.h) * .28 : Math.min(this.w, this.h) * .2;
     let cy = r.y;
     if (s.key === 'horse') { const c = this.horseHit(this.horse); r.x = c.x; cy = c.y; }
     const d = Math.hypot(ptr.x - r.x, ptr.y - cy);

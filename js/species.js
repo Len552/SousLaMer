@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LIB } from './shaders.js?v=18';
+import { LIB } from './shaders.js?v=19';
 
 // ======================================================================
 //  Espèces modélisées en code : géométries procédurales + shaders sur mesure.
@@ -1081,58 +1081,17 @@ export class Jellyfish {
 // ======================================================================
 //  BILLET coincé sous un rocher
 // ======================================================================
-const ROCK_VS = /* glsl */`
-void main(){
-  vO = position; vUv = uv;
-  vec4 w = modelMatrix * vec4(position, 1.);
-  vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal);
-  gl_Position = projectionMatrix * viewMatrix * w;
-}`;
-const ROCK_FS = /* glsl */`
-uniform vec3 uTkPos, uTkCol; uniform float uTkI, uSeed, uHover;
-float ridged(vec3 p){ return 1. - abs(n3(p) * 2. - 1.); }
-void main(){
-  vec3 V = normalize(cameraPosition - vW);
-  vec3 N = nrm(vN);
-  vec3 q = vO * 3. + uSeed;
-  // roche volcanique : strates déformées, grain minéral, fissures, alvéoles
-  float warp = fbm3(q * .7) * 1.6;
-  float strata = .5 + .5 * sin((vO.y * 9. + warp) * 3.14159);
-  float crack = pow(ridged(q * 2.2 + warp * .4), 9.);
-  float crack2 = pow(ridged(q * 5.3 + 4.), 14.) * .6;
-  float pits = smoothstep(.64, .72, n3(q * 7. + 3.));
-  float grain = n3(q * 48.);
-  float h = fbm3(q * 2.) * .55 + strata * .12 + grain * .1 - (crack + crack2) * .35 - pits * .25;
-  N = bumpN(N, vW, h, .01);
-  vec3 a = mix(C_INK, C_NAVY, .35 + .5 * fbm3(q * .8));
-  a = mix(a, mix(C_NAVY, C_MIST, .25), strata * .25);
-  a *= .75 + .5 * grain;
-  a = mix(a, C_INK, clamp(crack + crack2 + pits * .7, 0., 1.));
-  // cristaux de quartz qui accrochent la lumière
-  float quartz = step(.92, n3(q * 30. + 7.));
-  vec3 col = shade(a, N, V, vW, .8 - quartz * .6, .0, vec3(0.), .15 + quartz * 1.5);
-  // lumière du billet sur la pierre
-  vec3 L = uTkPos - vW; float d = length(L); L /= d;
-  col += (a + C_MIST * .02) * uTkCol * uTkI * max(dot(N, L) * .7 + .3, 0.) / (1. + d * d * 2.5) * 6.;
-  // colonies bioluminescentes nichées dans les fissures
-  float lichen = smoothstep(.55, .75, fbm3(q * 1.6 + 9.)) * (crack * 1.4 + crack2);
-  float tw = .6 + .4 * sin(uTime * 1.3 + fbm3(q * 3.) * 12.);
-  col += mix(C_MIST, C_LIME, smoothstep(.4, .7, n3(q * 2. + 1.))) * lichen * tw * 1.4 * (.4 + uGlow) * (1. + uHover * .8);
-  // points lumineux incrustés
-  vec3 cp = floor(vO * 26. + uSeed);
-  float st = h31(cp);
-  float dot_ = smoothstep(.2, .0, length(fract(vO * 26. + uSeed) - .5)) * step(.965, st);
-  float tw2 = .5 + .5 * sin(uTime * (1. + st * 2.) + st * 50.);
-  col += mix(C_LIME, C_MAG, step(.985, st)) * dot_ * tw2 * 2. * (.4 + uGlow);
-  col += rimGlow(N, V, uRimCol, 3.5) * .15;
-  gl_FragColor = vec4(fogW(col, vW), 1.);
-}`;
 const TICKET_VS = /* glsl */`
-uniform float uCurl;
+uniform float uWave, uPhase, uSway;
 void main(){
   vec3 p = position; vUv = uv; vO = p;
-  p.z += uCurl * (p.x * p.x * .12 + sin(p.x * 2.4 + 1.) * .02);
-  vec3 n = normalize(vec3(-uCurl * p.x * .24, 0., 1.));
+  // le billet ondule comme un ruban qui nage ; l'onde court de l'avant vers l'arrière
+  float k = 2.4, ph = p.x * k - uPhase;
+  float env = .35 + .65 * smoothstep(-1.6, 1.6, p.x);
+  p.z += sin(ph) * uWave * env + sin(p.y * 2. + uPhase * .5) * uWave * .15;
+  float dz = cos(ph) * uWave * env * k;
+  p.z += p.x * p.x * .03 + uSway * p.x * .05;
+  vec3 n = normalize(vec3(-dz - p.x * .06, 0., 1.));
   vec4 w = modelMatrix * vec4(p, 1.);
   vW = w.xyz; vN = normalize(mat3(modelMatrix) * n);
   gl_Position = projectionMatrix * viewMatrix * w;
@@ -1192,84 +1151,23 @@ function ticketTexture() {
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
 }
-function rockGeo(seed, scale, flat) {
-  const g0 = new THREE.IcosahedronGeometry(1, 24); g0.deleteAttribute('normal'); g0.deleteAttribute('uv');
-  const geo = mergeVertices(g0);
-  const p = geo.attributes.position, v = V3();
-  for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i);
-    const n = fbm(v.x * 1.3 + seed, v.y * 1.3, v.z * 1.3, 5);
-    const rd = 1 - Math.abs(fbm(v.x * 2.6 + seed, v.y * 2.6, v.z * 2.6, 4) * 2 - 1);
-    const r = .74 + n * .5 + rd * rd * .16 + .05 * fbm(v.x * 7 + seed, v.y * 7, v.z * 7, 3);
-    v.multiplyScalar(r);
-    v.set(v.x * scale[0], v.y * scale[1] * (v.y < 0 ? flat : 1), v.z * scale[2]);
-    p.setXYZ(i, v.x, v.y, v.z);
+export class Ticket {
+  constructor() {
+    this.U = { uMap: { value: ticketTexture() }, uHover: { value: 0 }, uTkI: { value: 1 }, uWave: { value: 0 }, uPhase: { value: 0 }, uSway: { value: 0 } };
+    const geo = new THREE.PlaneGeometry(3.2, 1.2, 96, 6);
+    this.mesh = new THREE.Mesh(geo, material({ vs: TICKET_VS, fs: TICKET_FS, uniforms: this.U, side: THREE.DoubleSide }));
+    this.mesh.frustumCulled = false;
+    this.group = new THREE.Group(); this.group.add(this.mesh);
+    this.lift = 0; this.phase = 0;
   }
-  geo.computeVertexNormals();
-  return geo;
-}
-
-export class TicketRocks {
-  constructor({ detail = 1 } = {}) {
-    const g = new THREE.Group();
-    this.tkU = { uTkPos: { value: V3() }, uTkCol: { value: new THREE.Color('#86ACFF') }, uTkI: { value: 1 }, uHover: { value: 0 } };
-    const rockMat = (seed) => material({ vs: ROCK_VS, fs: ROCK_FS, uniforms: { ...this.tkU, uSeed: { value: seed } } });
-    // deux blocs posés l'un sur l'autre ; le billet est pincé par un coin dans la jointure
-    this.rockTop = new THREE.Mesh(rockGeo(1.7, [1.25, .62, .95], .55), rockMat(1.7));
-    this.rockBot = new THREE.Mesh(rockGeo(5.3, [1.05, .5, .8], 1), rockMat(5.3));
-    this.topBase = V3(0, .42, 0); this.botBase = V3(.25, -.42, -.1);
-    this.rockTop.position.copy(this.topBase); this.rockBot.position.copy(this.botBase);
-    this.rockTop.rotation.set(.04, .12, .04); this.rockBot.rotation.set(-.04, -.3, .05);
-    this.pebbles = [];
-    for (let i = 0; i < 3; i++) {
-      const m = new THREE.Mesh(rockGeo(9 + i * 3, [.16, .13, .15], 1), rockMat(9 + i));
-      this.pebbles.push(m); g.add(m);
-    }
-    this.U = { uMap: { value: ticketTexture() }, uHover: { value: 0 }, uCurl: { value: 1 }, uTkI: this.tkU.uTkI };
-    // billet : pivot sur son coin supérieur gauche
-    const tg = new THREE.PlaneGeometry(1.6, .6, 32, 4); tg.translate(.8, -.3, 0);
-    this.ticket = new THREE.Mesh(tg, material({ vs: TICKET_VS, fs: TICKET_FS, uniforms: this.U, side: THREE.DoubleSide }));
-    g.add(this.rockTop, this.rockBot, this.ticket);
-    for (const o of g.children) o.frustumCulled = false;
-    // point de pincement : la jointure des deux blocs, sur leur face avant
-    g.updateMatrixWorld(true);
-    const rc = new THREE.Raycaster(), hits = [];
-    let pin = V3(.05, .06, .7);
-    for (let y = -.1; y <= .25; y += .01) {
-      rc.set(V3(-.6, y, 5), V3(0, 0, -1));
-      const hT = rc.intersectObject(this.rockTop)[0], hB = rc.intersectObject(this.rockBot)[0];
-      const zT = hT ? hT.point.z : -9, zB = hB ? hB.point.z : -9;
-      hits.push([y, Math.max(zT, zB), Math.min(zT, zB)]);
-    }
-    // le creux le plus profond entre les deux blocs
-    let best = null; for (const h of hits) if (h[2] > -8 && (!best || h[1] < best[1])) best = h;
-    if (best) pin = V3(-.6, best[0], best[1] - .08);
-    this.pin = pin;
-    this.ticketRot = new THREE.Euler(-1.1, -.55, -.08, 'YXZ');
-    this.ticket.position.copy(pin); this.ticket.rotation.copy(this.ticketRot);
-    this.group = g;
-    this.lift = 0;
-  }
-  update(time, { hover = 0, dt = .016 }) {
+  update(time, { hover = 0, wave = 0, speed = 0, dt = .016 }) {
     this.lift = lerp(this.lift, hover, 1 - Math.exp(-dt * 4));
-    const L = this.lift;
-    // au survol, les blocs s'écartent et relâchent le billet
-    this.rockTop.position.set(this.topBase.x - .08 * L, this.topBase.y + .3 * L + Math.sin(time * .8) * .008, this.topBase.z - .05 * L);
-    this.rockTop.rotation.set(.04 + Math.sin(time * .5) * .012 - .08 * L, .12, .04 + .12 * L);
-    this.rockBot.position.set(this.botBase.x + .1 * L, this.botBase.y - .22 * L, this.botBase.z);
-    this.rockBot.rotation.set(-.04 - .05 * L, -.3 + Math.sin(time * .4) * .02, .05 - .1 * L);
-    const sw = Math.sin(time * 1.1) * .03 * (1 + L * 2);
-    this.ticket.position.set(this.pin.x + .05 * L, this.pin.y - .03 * L, this.pin.z + .1 * L);
-    this.ticket.rotation.set(this.ticketRot.x + .25 * L, this.ticketRot.y + .1 * L, this.ticketRot.z + sw - .1 * L, 'YXZ');
-    this.U.uHover.value = L; this.tkU.uHover.value = L;
-    this.tkU.uTkI.value = .8 + L * .9 + Math.sin(time * 2) * .05;
-    this.ticket.updateMatrixWorld();
-    this.tkU.uTkPos.value.set(.8, -.3, .05).applyMatrix4(this.ticket.matrixWorld);
-    this.pebbles.forEach((p, i) => {
-      const a = time * (.12 + i * .03) + i * 2.1;
-      p.position.set(Math.cos(a) * (1.5 + i * .2), -.1 + Math.sin(a * 1.3 + i) * .35, Math.sin(a) * (.9 + i * .2));
-      p.rotation.set(a * .7, a * 1.1, a * .3);
-    });
+    this.phase += dt * (1.4 + speed * 6);
+    this.U.uPhase.value = this.phase;
+    this.U.uWave.value = wave;
+    this.U.uSway.value = Math.sin(time * .8);
+    this.U.uHover.value = this.lift;
+    this.U.uTkI.value = .85 + this.lift * .8 + Math.sin(time * 2) * .05;
   }
 }
 
@@ -1502,7 +1400,7 @@ export class TextPlane {
       g.fillText(t, x, y - px * k * (this.lh - 1) - px * k * .2);
     }
     this.tex.needsUpdate = true;
-    this.cssW = this.cv.width / K; this.cssH = this.cv.height / K;
+    this.cssW = this.cv.width / K; this.cssH = this.cv.height / K; this.pad = pad / K;
     return { w: this.cssW, h: this.cssH };
   }
 }

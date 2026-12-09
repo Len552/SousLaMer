@@ -57,9 +57,80 @@ body.is-loading #world{opacity:0}
 @keyframes cue{to{top:110%}}
 
 /* ---------- Profondeur ---------- */
-.gauge{position:fixed;z-index:4;right:var(--pad);bottom:32px;font-size:12px;font-weight:500;letter-spacing:.08em;font-variant-numeric:tabular-nums;opacity:0;transition:opacity .6s}
-.gauge.on{opacity:.72}
-.gauge::before{content:"−"}
+.gauge{position:fixed;z-index:4;right:var(--pad);bottom:32px;display:flex;align-items:center;gap:8px;height:32px;padding:0 12px 0 8px;border-radius:16px;
+  font-size:12px;line-height:16px;font-weight:500;font-variant-numeric:tabular-nums;opacity:0;transition:opacity .6s var(--ease);
+  background:rgba(1,3,16,.28);box-shadow:inset 0 0 0 1px rgba(134,172,255,.18);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.gauge.on{opacity:1}
+.gauge .ico{width:16px;height:16px;color:var(--mist)}
+.gauge__k{letter-spacing:.16em;text-transform:uppercase;color:rgba(255,255,255,.56)}
+.gauge__v{min-width:56px;text-align:right}
+.gauge__v::before{content:"−"}
+
+/* =========================================================
+   SYSTÈME D'INTERFACE — chapitres
+   Niveaux de lecture : surtitre (12 Medium, capitales) · titre (80 Bold, dans la scène 3D)
+   · chapeau (20 Light) · faits (12 Medium capitales + 16 Light) · aide à l'interaction (12 Medium, lime)
+   Grille de 4 px, rayons 12/16/24, contours lumineux animés
+   ========================================================= */
+@property --a{syntax:"<angle>";inherits:false;initial-value:0deg}
+.ico{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.chap{position:fixed;z-index:3;left:0;top:0;width:min(420px,calc(100vw - 2 * var(--pad)));pointer-events:none;visibility:hidden;will-change:transform}
+.chap.vis{visibility:visible}
+.chap[data-align="right"]{text-align:right}
+.eyebrow{position:absolute;left:0;right:0;bottom:100%;margin-bottom:20px;display:flex;align-items:center;gap:12px;
+  font-size:12px;line-height:16px;font-weight:500;letter-spacing:.16em;text-transform:uppercase;white-space:nowrap}
+.chap[data-align="right"] .eyebrow{justify-content:flex-end}
+.eyebrow__n{color:var(--mist);font-variant-numeric:tabular-nums}
+.eyebrow__rule{width:32px;height:1px;background:linear-gradient(90deg,var(--mist),rgba(134,172,255,0))}
+.chap[data-align="right"] .eyebrow__rule{background:linear-gradient(270deg,var(--mist),rgba(134,172,255,0))}
+.eyebrow__d{color:rgba(255,255,255,.48);font-variant-numeric:tabular-nums}
+.panel{position:relative;margin-top:var(--th,200px);padding:24px;border-radius:24px;text-align:left;pointer-events:auto;isolation:isolate;
+  background:linear-gradient(160deg,rgba(8,22,117,.42),rgba(1,3,16,.5));
+  -webkit-backdrop-filter:blur(16px) saturate(140%);backdrop-filter:blur(16px) saturate(140%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 24px 64px -24px rgba(1,3,16,.6)}
+/* contour bioluminescent : un dégradé de lumière fait lentement le tour de l'encart */
+.lumi::before,.lumi::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:conic-gradient(from var(--a),rgba(134,172,255,.14) 0deg,rgba(134,172,255,.14) 200deg,var(--mist) 260deg,var(--magenta) 300deg,rgba(178,255,0,.9) 320deg,rgba(134,172,255,.14) 350deg);
+  animation:lumi 7s linear infinite}
+.lumi::before{padding:1px;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.lumi::after{z-index:-1;inset:-1px;filter:blur(14px);opacity:.28;-webkit-mask:none;mask:none}
+@keyframes lumi{to{--a:360deg}}
+.panel__lead{font-size:19px;line-height:30px;font-weight:300;letter-spacing:-.005em}
+.facts{list-style:none;margin-top:20px;padding-top:20px;border-top:1px solid rgba(134,172,255,.16);display:grid;gap:16px}
+.fact{display:grid;grid-template-columns:40px 1fr;gap:12px;align-items:start}
+.fact .ico{width:40px;height:40px;padding:8px;border-radius:12px;color:var(--mist);background:rgba(134,172,255,.08);box-shadow:inset 0 0 0 1px rgba(134,172,255,.2)}
+.fact__k{font-size:12px;line-height:16px;font-weight:500;letter-spacing:.16em;text-transform:uppercase;color:var(--mist);margin:2px 0 4px}
+.fact__v{font-size:16px;line-height:24px;font-weight:300;color:rgba(255,255,255,.86)}
+.hint{display:flex;align-items:center;gap:8px;margin-top:20px;font-size:12px;line-height:16px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:var(--lime)}
+.facts--2{grid-template-columns:1fr 1fr;gap:20px}.facts--2 .fact{grid-template-columns:1fr;gap:10px}.facts--2 .fact .ico{width:36px;height:36px;padding:7px}.facts--2 .fact__v{font-size:14px;line-height:22px}
+.hint .ico{width:16px;height:16px;animation:nudge 2.4s var(--ease) infinite}
+@keyframes nudge{0%,100%{transform:none}50%{transform:translate(2px,2px)}}
+.actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}
+.btn--primary,.btn--ghost{height:44px;padding:0 18px;gap:8px;font-size:14px;letter-spacing:.01em}
+.btn--primary .ico,.btn--ghost .ico{width:20px;height:20px}
+.btn.btn--ghost{color:#fff;background:transparent;box-shadow:inset 0 0 0 1px rgba(255,255,255,.28)}
+.btn.btn--ghost:hover{box-shadow:inset 0 0 0 1px var(--mist),0 8px 32px rgba(134,172,255,.2)}
+/* apparition : surtitre puis encart, ligne par ligne */
+.chap .eyebrow,.panel{opacity:0;transform:translateY(16px);filter:blur(6px);transition:opacity .7s var(--ease),transform .9s var(--ease),filter .7s var(--ease)}
+.panel>*{opacity:0;transform:translateY(12px);transition:opacity .6s var(--ease),transform .8s var(--ease)}
+.chap.in .eyebrow,.chap.in .panel,.chap.in .panel>*{opacity:1;transform:none;filter:none}
+.chap.in .panel{transition-delay:.12s}
+.chap.in .panel>:nth-child(1){transition-delay:.24s}.chap.in .panel>:nth-child(2){transition-delay:.34s}
+.chap.in .panel>:nth-child(3){transition-delay:.44s}.chap.in .panel>:nth-child(4){transition-delay:.54s}
+
+/* rail de progression */
+.rail{position:fixed;z-index:4;right:var(--pad);top:50%;transform:translateY(-50%);opacity:0;transition:opacity .6s var(--ease)}
+.rail.on{opacity:1}
+.rail ol{list-style:none;display:grid;gap:4px}
+.rail a{display:flex;align-items:center;justify-content:flex-end;gap:12px;height:32px;color:rgba(255,255,255,.48);text-decoration:none;
+  font-size:12px;line-height:16px;font-weight:500;letter-spacing:.16em;text-transform:uppercase;transition:color .3s}
+.rail__t{opacity:0;transform:translateX(8px);transition:opacity .4s var(--ease),transform .4s var(--ease);white-space:nowrap}
+.rail__n{position:relative;width:32px;text-align:right;font-variant-numeric:tabular-nums}
+.rail__n::after{content:"";position:absolute;right:-12px;top:50%;width:4px;height:4px;margin-top:-2px;border-radius:2px;background:currentColor;transition:height .4s var(--ease),margin .4s var(--ease),background .3s}
+.rail a:hover,.rail a.on{color:#fff}
+.rail a:hover .rail__t{opacity:1;transform:none}
+.rail a.on .rail__n::after{height:16px;margin-top:-8px;background:var(--mist);box-shadow:0 0 12px var(--mist)}
+
 
 /* ---------- Infos pratiques ---------- */
 .infos{position:relative;z-index:3;min-height:100vh;padding:160px var(--pad) 48px;display:flex}
@@ -98,7 +169,12 @@ body.hover-ticket{cursor:pointer}
   .pill .pill__ticket{margin-left:0}
   .grid{grid-template-columns:repeat(2,1fr)}
 }
+@media (max-width:1100px){.rail{display:none}}
 @media (max-width:640px){
+  .facts--2{grid-template-columns:1fr}.facts--2 .fact{grid-template-columns:40px 1fr}
+  .panel{padding:20px}.panel__lead{font-size:16px;line-height:24px}.facts{margin-top:16px;padding-top:16px}
+  .gauge__k{display:none}
+
   :root{--pad:20px}
   .top{padding:16px var(--pad)}
   .top{gap:8px}
@@ -116,3 +192,7 @@ body.hover-ticket{cursor:pointer}
 .no-gl .story{position:relative;z-index:2;padding:160px var(--pad);display:flex;flex-direction:column;gap:40vh}
 .no-gl .story .sr{position:static!important;width:auto;height:auto;clip:auto;white-space:normal;font-size:40px;font-weight:700;max-width:16ch}
 .no-gl #spacer{display:none}
+
+@media (prefers-reduced-motion:reduce){.lumi::before,.lumi::after,.facts--2{grid-template-columns:1fr 1fr;gap:20px}.facts--2 .fact{grid-template-columns:1fr;gap:10px}.facts--2 .fact .ico{width:36px;height:36px;padding:7px}.facts--2 .fact__v{font-size:14px;line-height:22px}
+.hint .ico{animation:none}}
+.no-gl .chap{position:static;visibility:visible;width:auto;margin:0 0 40vh}.no-gl .chap .eyebrow,.no-gl .panel,.no-gl .panel>*{opacity:1;transform:none;filter:none}.no-gl .eyebrow{position:static;margin-bottom:16px}.no-gl .panel{margin-top:16px}

@@ -3,7 +3,8 @@
 ## Éléments créés pour ce projet
 Tout le visuel est généré par le code de ce dépôt. Le site ne contient aucune photo, aucune vidéo et aucune image extérieure.
 - **Océan, ciel, titre flottant, rayons de lumière** : shader original (`js/shaders.js`).
-- **Poisson-clown, anémone, hippocampe, branche de gorgone, raie manta, méduse, rochers, billet, particules** : géométries et matières procédurales originales (`js/species.js`).
+- **Poisson-clown, anémone, hippocampe, branche de gorgone, raie manta, méduse, billet, éléments bioluminescents, particules** : géométries et matières procédurales originales (`js/species.js`).
+- **Pictogrammes d’interface** : dessinés à la main en SVG pour ce projet (`index.html`), aucune bibliothèque d’icônes tierce.
 - **Titre « PLANÈTE OCÉAN » et billet** : composés en Inter.
 
 ## Bibliothèque

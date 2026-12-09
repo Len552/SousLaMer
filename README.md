@@ -8,10 +8,10 @@ Le site raconte une descente au scroll, de la surface vers les profondeurs. Il n
   2. un hippocampe enroulé sur une branche de gorgone ;
   3. une raie manta ;
   4. une méduse bioluminescente ;
-  5. un billet coincé sous des rochers.
+  5. un billet qui entre par la droite en ondulant, puis se balance derrière le titre.
 - **Même mécanique sur chaque écran** : l'animal entre, se fige en lévitation en chevauchant légèrement le texte, puis sort au scroll. Le texte, l'animal, le décor et les particules avancent à des vitesses différentes, ce qui crée la parallaxe.
 - **La lumière baisse avec la profondeur.** À mesure qu'on descend, la bioluminescence prend le relais.
-- **Survol** : les animaux réagissent au pointeur. Au survol du billet, le rocher se soulève ; un clic sur le billet mène aux infos pratiques.
+- **Survol** : les animaux réagissent au pointeur. Au survol, le billet s’illumine ; un clic sur le billet mène aux infos pratiques.
 - **Le menu est volontairement inactif** ; seul son effet de verre liquide est visible.
 - **Si la machine peine, la résolution s'adapte automatiquement.**
 

@@ -1,4 +1,4 @@
-import { World, SCREENS } from './world.js?v=18';
+import { World, SCREENS } from './world.js?v=19';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -10,12 +10,16 @@ const mobile = matchMedia('(max-width: 820px), (pointer: coarse)').matches;
 const root = document.documentElement;
 
 // ---------- Chronologie du défilement (en hauteurs d'écran) ----------
-const S0 = 0.7;          // fin de la plongée : le premier animal commence à entrer
-const L = 2.4;           // longueur d'un écran (entrée, lévitation, sortie)
-const D = 2.0;           // écart entre deux écrans : l'animal suivant entre pendant que le précédent sort
+const S0 = 0.62;         // fin de la plongée : le premier animal commence à entrer
+const L = 2.0;           // longueur d'un écran (entrée, lévitation, sortie)
+const LT = 2.8;          // le dernier écran (billet) s'accorde une pause plus longue
+const D = 1.55;          // écart entre deux écrans : l'écran suivant entre pendant que le précédent sort
 const N = SCREENS.length;
-const END = S0 + (N - 1) * D + L;  // les infos pratiques arrivent ensuite
-const anchors = [[0, 0], [0.6, 2], ...SCREENS.map((s, i) => [S0 + i * D + L / 2, s.depth]), [END + 1, 1200]];
+const LEN = (i) => i === N - 1 ? LT : L;
+const START = (i) => S0 + i * D;
+const END = START(N - 1) + LT * .9;  // les infos pratiques arrivent pendant la sortie du billet
+const holdMid = (i) => START(i) + LEN(i) * (((SCREENS[i].A ?? .34) + (SCREENS[i].B ?? .66)) / 2);
+const anchors = [[0, 0], [0.6, 2], ...SCREENS.map((s, i) => [holdMid(i), s.depth]), [END + 1, 1200]];
 function depthAt(s) {
   if (s <= 0) return 0;
   for (let i = 0; i < anchors.length - 1; i++) {
@@ -71,11 +75,41 @@ pill.addEventListener('pointermove', (e) => { const r = pill.getBoundingClientRe
 // billet : un clic mène aux infos pratiques
 const infos = $('#infos');
 addEventListener('click', (e) => {
-  if (!world || e.target.closest('a, .pill, .infos')) return;
+  if (!world || e.target.closest('a, .pill, .infos, .panel, .rail')) return;
   const t = world.screens[N - 1];
   if (t.root.visible && t.hover > .4) infos.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' });
 });
 new IntersectionObserver((es) => es.forEach(en => en.isIntersecting && infos.classList.add('in')), { threshold: .2 }).observe(infos);
+
+// ---------- Interface des chapitres ----------
+const chaps = [...document.querySelectorAll('.chap')];
+const chapState = chaps.map(() => ({ x: -1, y: -1, th: -1, vis: false, in: false }));
+const railLinks = [...document.querySelectorAll('.rail a')];
+const rail = $('.rail');
+railLinks.forEach((a) => a.addEventListener('click', (e) => {
+  e.preventDefault();
+  scrollTo({ top: holdMid(+a.dataset.i) * vh, behavior: reduced ? 'auto' : 'smooth' });
+}));
+function placeChapters() {
+  let active = -1, best = 9;
+  for (let i = 0; i < chaps.length; i++) {
+    const sc = world.screens[i], r = sc.rect, el = chaps[i], st = chapState[i];
+    const vis = !!(r && sc.root.visible && r.p > -.02 && r.p < 1.02);
+    if (vis !== st.vis) { el.classList.toggle('vis', vis); st.vis = vis; }
+    if (!vis) { if (st.in) { el.classList.remove('in'); st.in = false; } continue; }
+    const w = el.offsetWidth;
+    const x = Math.round(el.dataset.align === 'right' ? r.r - w : r.l), y = Math.round(r.t);
+    if (x !== st.x || y !== st.y) { el.style.transform = `translate3d(${x}px,${y}px,0)`; st.x = x; st.y = y; }
+    const th = Math.round(r.b - r.t + 28);
+    if (th !== st.th) { el.style.setProperty('--th', th + 'px'); st.th = th; }
+    // l'encart apparaît pendant la lévitation du titre
+    const on = r.p > r.A - .1 && r.p < r.B + .08;
+    if (on !== st.in) { el.classList.toggle('in', on); st.in = on; }
+    const dmid = Math.abs(r.p - (r.A + r.B) / 2);
+    if (dmid < best) { best = dmid; active = i; }
+  }
+  railLinks.forEach((a, i) => a.classList.toggle('on', i === active));
+}
 
 // ---------- Boucle ----------
 const gauge = $('.gauge'), depthVal = $('#depth-val');
@@ -90,7 +124,9 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   const time = fixedT ?? (now - t0) / 1000;
   const y = fixedS != null ? fixedS * vh : scrollY;
-  scrollS = (reduced || fixedS != null) ? y : lerp(scrollS, y, 1 - Math.exp(-dt * 7));
+  // défilement lissé (inertie douce), sans retard perceptible
+  scrollS = (reduced || fixedS != null) ? y : lerp(scrollS, y, 1 - Math.exp(-dt * 8));
+  if (Math.abs(scrollS - y) < .5) scrollS = y;
   const s = scrollS / vh;
   const depth = depthAt(s);
 
@@ -103,7 +139,7 @@ function frame(now) {
   root.style.setProperty('--hero', (1 - smooth(0.05, 0.4, dive)).toFixed(3));
 
   // ---- progression de chaque écran ----
-  for (let i = 0; i < N; i++) screens[i] = (s - (S0 + i * D)) / L;
+  for (let i = 0; i < N; i++) screens[i] = (s - START(i)) / LEN(i);
 
   // pointeur lissé (parallaxe)
   const k = 1 - Math.exp(-dt * 3);
@@ -118,12 +154,14 @@ function frame(now) {
       root.style.setProperty('--wm-top', `${r.top}px`);
       root.style.setProperty('--wm-bottom', `${r.bottom + 14}px`);
     }
+    placeChapters();
     const tk = world.screens[N - 1];
     document.body.classList.toggle('hover-ticket', tk.root.visible && tk.hover > .4);
   }
 
   // ---- profondeur ----
   gauge.classList.toggle('on', s > 0.8 && s < END - 0.3);
+  rail.classList.toggle('on', s > S0 + .3 && s < END - .2);
   depthVal.textContent = Math.round(depth).toLocaleString('fr-FR');
 
   // ---- qualité adaptative ----

@@ -9,7 +9,7 @@
 <link rel="preload" href="assets/fonts/inter-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/inter-latin-300-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/inter-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/style.css?v=18">
+<link rel="stylesheet" href="css/style.css?v=19">
 <script type="importmap">
   { "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }
 </script>
@@ -38,18 +38,94 @@
   <div class="hero__cue"><span></span></div>
 </div>
 
-<aside class="gauge" aria-hidden="true"><span id="depth-val">0</span>&#8239;m</aside>
+<aside class="gauge" aria-hidden="true"><svg class="ico" aria-hidden="true"><use href="#i-depth"/></svg><span class="gauge__k">Profondeur</span><span class="gauge__v"><span id="depth-val">0</span>&#8239;m</span></aside>
 
-<!-- Les textes des écrans sont dessinés dans la scène 3D ; ils sont repris ici pour l'accessibilité -->
+<!-- Pictogrammes (dessinés pour le site) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-sym" viewBox="0 0 24 24"><circle cx="9" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5"/></symbol>
+  <symbol id="i-hand" viewBox="0 0 24 24"><path d="M7 4l11 6.5-4.8 1.3L11 16.5z"/><path d="M14 14l4 4"/><path d="M4 9.5H2.5M5.5 5.5 4.5 4.5M9.5 3.5V2"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></symbol>
+  <symbol id="i-span" viewBox="0 0 24 24"><path d="M3 12h18M6.5 8.5 3 12l3.5 3.5M17.5 8.5 21 12l-3.5 3.5"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3c.8 4.3 2.7 6.2 7 7-4.3.8-6.2 2.7-7 7-.8-4.3-2.7-6.2-7-7 4.3-.8 6.2-2.7 7-7z"/><path d="M19 17.5v3M17.5 19h3"/></symbol>
+  <symbol id="i-360" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v4.5h-4.5"/><ellipse cx="12" cy="12" rx="8" ry="3"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
+  <symbol id="i-ticket" viewBox="0 0 24 24"><path d="M3 7.5h18v3a1.5 1.5 0 0 0 0 3v3H3v-3a1.5 1.5 0 0 0 0-3z"/><path d="M15 8v1.5M15 11.25v1.5M15 14.5V16"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v15M6 13l6 6 6-6"/></symbol>
+  <symbol id="i-depth" viewBox="0 0 24 24"><path d="M3 6c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0"/><path d="M12 9v11M8.5 16.5 12 20l3.5-3.5"/></symbol>
+</svg>
+
+<!-- Chapitres : les grands titres sont dans la scène 3D (immergés) ; surtitres et encarts suivent leur mouvement -->
 <main class="story" id="story">
   <h1 class="sr">Planète Océan — immersion vers les profondeurs</h1>
-  <p class="sr">Vivez l'océan de l'intérieur</p>
-  <p class="sr">Un voyage entre émerveillement et découverte, qui révèle toute la richesse des océans et invite aussi à prendre conscience de leur fragilité.</p>
-  <p class="sr">Les géants des mers, grandeur nature</p>
-  <p class="sr">Des effets scénographiques renforçant l'immersion</p>
-  <p class="sr">Un voyage spectaculaire à 360°</p>
-  <a class="sr" href="#infos">Billet d'entrée — voir les informations pratiques</a>
+  <section class="chap" data-i="0" data-align="left" aria-labelledby="c0t">
+    <p class="eyebrow"><span class="eyebrow__n">01</span><span class="eyebrow__rule"></span><span>Le récif</span><span class="eyebrow__d">−6 m</span></p>
+    <h2 class="sr" id="c0t">Vivez l'océan de l'intérieur</h2>
+    <div class="panel lumi">
+      <p class="panel__lead">Un voyage entre émerveillement et découverte, qui révèle toute la richesse des océans et invite aussi à prendre conscience de leur fragilité.</p>
+      <ul class="facts">
+        <li class="fact"><svg class="ico" aria-hidden="true"><use href="#i-sym"/></svg><div><p class="fact__k">Symbiose</p><p class="fact__v">Le poisson-clown vit à l’abri des tentacules de l’anémone, qui le protègent de ses prédateurs.</p></div></li>
+      </ul>
+      <p class="hint"><svg class="ico" aria-hidden="true"><use href="#i-hand"/></svg>Survolez l’anémone</p>
+    </div>
+  </section>
+  <section class="chap" data-i="1" data-align="right" aria-labelledby="c1t">
+    <p class="eyebrow"><span class="eyebrow__n">02</span><span class="eyebrow__rule"></span><span>Les herbiers</span><span class="eyebrow__d">−22 m</span></p>
+    <h2 class="sr" id="c1t">Émerveillement et découverte</h2>
+    <div class="panel lumi">
+      <p class="panel__lead">Discrets et fragiles, les hippocampes dérivent au gré du courant. Une plongée lente, à hauteur des plus petits habitants de l’océan.</p>
+      <ul class="facts">
+        <li class="fact"><svg class="ico" aria-hidden="true"><use href="#i-info"/></svg><div><p class="fact__k">Le saviez-vous</p><p class="fact__v">Chez l’hippocampe, c’est le mâle qui porte les œufs jusqu’à l’éclosion.</p></div></li>
+      </ul>
+      <p class="hint"><svg class="ico" aria-hidden="true"><use href="#i-hand"/></svg>Survolez-les pour révéler leur lumière</p>
+    </div>
+  </section>
+  <section class="chap" data-i="2" data-align="left" aria-labelledby="c2t">
+    <p class="eyebrow"><span class="eyebrow__n">03</span><span class="eyebrow__rule"></span><span>Le grand large</span><span class="eyebrow__d">−70 m</span></p>
+    <h2 class="sr" id="c2t">Les géants des mers, grandeur nature</h2>
+    <div class="panel lumi">
+      <p class="panel__lead">Projetés à l’échelle réelle, les grands voyageurs de l’océan glissent au-dessus de vous. Une rencontre à couper le souffle.</p>
+      <ul class="facts">
+        <li class="fact"><svg class="ico" aria-hidden="true"><use href="#i-span"/></svg><div><p class="fact__k">Envergure</p><p class="fact__v">Jusqu’à 7&#8239;m pour la raie manta océanique, la plus grande des raies.</p></div></li>
+      </ul>
+    </div>
+  </section>
+  <section class="chap" data-i="3" data-align="right" aria-labelledby="c3t">
+    <p class="eyebrow"><span class="eyebrow__n">04</span><span class="eyebrow__rule"></span><span>La zone crépusculaire</span><span class="eyebrow__d">−280 m</span></p>
+    <h2 class="sr" id="c3t">Des effets scénographiques renforçant l’immersion</h2>
+    <div class="panel lumi">
+      <p class="panel__lead">Lumière, son et projections enveloppantes recréent la nuit des profondeurs, là où la vie produit sa propre lumière.</p>
+      <ul class="facts facts--2">
+        <li class="fact"><svg class="ico" aria-hidden="true"><use href="#i-spark"/></svg><div><p class="fact__k">Bioluminescence</p><p class="fact__v">Dans la colonne d’eau, la majorité des animaux observés émettent leur propre lumière.</p></div></li>
+        <li class="fact"><svg class="ico" aria-hidden="true"><use href="#i-sound"/></svg><div><p class="fact__k">Scénographie</p><p class="fact__v">Une création sonore spatialisée accompagne chaque étape de la descente.</p></div></li>
+      </ul>
+    </div>
+  </section>
+  <section class="chap" data-i="4" data-align="left" aria-labelledby="c4t">
+    <p class="eyebrow"><span class="eyebrow__n">05</span><span class="eyebrow__rule"></span><span>Les abysses</span><span class="eyebrow__d">−820 m</span></p>
+    <h2 class="sr" id="c4t">Un voyage spectaculaire à 360°</h2>
+    <div class="panel lumi">
+      <p class="panel__lead">Plongez dans l’expérience : une traversée immersive de la surface jusqu’aux grands fonds, projetée tout autour de vous.</p>
+      <ul class="facts">
+        <li class="fact"><svg class="ico" aria-hidden="true"><use href="#i-360"/></svg><div><p class="fact__k">Immersion totale</p><p class="fact__v">Murs et sol deviennent l’océan.</p></div></li>
+      </ul>
+      <div class="actions">
+        <a class="btn btn--primary" href="#infos"><svg class="ico" aria-hidden="true"><use href="#i-ticket"/></svg>Réserver</a>
+        <a class="btn btn--ghost" href="#infos">Infos pratiques<svg class="ico" aria-hidden="true"><use href="#i-down"/></svg></a>
+      </div>
+    </div>
+  </section>
 </main>
+
+<!-- Rail de progression -->
+<nav class="rail" aria-label="Chapitres">
+  <ol>
+    <li><a href="#" data-i="0"><span class="rail__t">Le récif</span><span class="rail__n">01</span></a></li>
+    <li><a href="#" data-i="1"><span class="rail__t">Les herbiers</span><span class="rail__n">02</span></a></li>
+    <li><a href="#" data-i="2"><span class="rail__t">Le grand large</span><span class="rail__n">03</span></a></li>
+    <li><a href="#" data-i="3"><span class="rail__t">La zone crépusculaire</span><span class="rail__n">04</span></a></li>
+    <li><a href="#" data-i="4"><span class="rail__t">Les abysses</span><span class="rail__n">05</span></a></li>
+  </ol>
+</nav>
 
 <div id="spacer" aria-hidden="true"></div>
 
@@ -108,6 +184,6 @@
   addEventListener('unhandledrejection',function(e){show(String(e.reason&&e.reason.message||e.reason));});
 })();
 </script>
-<script type="module" src="js/main.js?v=18"></script>
+<script type="module" src="js/main.js?v=19"></script>
 </body>
 </html>

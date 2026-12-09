@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LIB } from './shaders.js?v=24';
+import { LIB } from './shaders.js?v=25';
 
 // ======================================================================
 //  Espèces modélisées en code : géométries procédurales + shaders sur mesure.
@@ -1150,17 +1150,20 @@ uniform sampler2D uMap; uniform float uHover, uTkI;
 void main(){
   vec3 V = normalize(cameraPosition - vW);
   vec3 N = nrm(vN); if(!gl_FrontFacing) N = -N;
-  vec4 t = texture2D(uMap, gl_FrontFacing ? vUv : vec2(1. - vUv.x, vUv.y));
+  // recto : le billet imprimé ; verso (visible quand le billet se tord) : le même papier, sans texte
+  // (aucune écriture en miroir ne peut apparaître sur un pli)
+  vec4 t = texture2D(uMap, vUv);
   if(t.a < .5) discard;
-  vec3 a = t.rgb;
+  vec3 a = gl_FrontFacing ? t.rgb : texture2D(uMap, vUv, 7.).rgb * .8;
   vec3 col = shade(a * .7, N, V, vW, .3, .2, a, 1.2);
   // reflet holographique selon l'angle de vue
   float ang = dot(N, V) * 6. + vUv.x * 4. - vUv.y * 2. + uTime * .2;
   vec3 holo = mix(mix(C_MIST, C_MAG, .5 + .5 * cos(ang)), C_LIME, smoothstep(.7, 1., .5 + .5 * cos(ang * .7 + 2.)));
   col += holo * .2 * pow(1. - abs(dot(N, V)), 1.5);
   // le billet émet sa propre lueur (encre phosphorescente)
-  col += a * (.32 + uHover * .5) * uTkI;
-  gl_FragColor = vec4(col, 1.);
+  // (plafonnée : le texte ne doit jamais baver hors du billet par halo lumineux)
+  col += a * (.26 + uHover * .22) * uTkI;
+  gl_FragColor = vec4(min(col, vec3(.95)), 1.);
 }`;
 
 function ticketTexture() {

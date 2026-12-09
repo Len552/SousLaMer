@@ -348,11 +348,10 @@ vec3 shade(vec3 alb, vec3 N, vec3 V, vec3 P, float rough, float sss, vec3 sssCol
   vec3 L = uKeyDir;
   float ndl = dot(N, L);
   float wrap = max((ndl + .45) / 1.45, 0.);
-  // caustiques légèrement irisées (la surface agit comme un prisme)
+  // caustiques : réseau de lumière projeté par la surface
   vec3 ca = vec3(1.);
   if(uCaust > .01){
-    float c1 = caustic(P), c2 = caustic(P + vec3(.035, 0., .02));
-    ca = max(1. + uCaust * (vec3(c2, (c1 + c2) * .5, c1) * 4.6 - .78) * smoothstep(-.2, .6, ndl), .2);
+    ca = vec3(max(1. + uCaust * (caustic(P) * 4.6 - .78) * smoothstep(-.2, .6, ndl), .2));
   }
   // lumière zénithale : le dessous des animaux reste dans l'ombre (contre-ombrage naturel)
   float topLit = mix(.45, 1., smoothstep(-.7, .5, N.y));

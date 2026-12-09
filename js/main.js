@@ -1,4 +1,4 @@
-import { World, SCREENS } from './world.js?v=24';
+import { World, SCREENS } from './world.js?v=25';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));

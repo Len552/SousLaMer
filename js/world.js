@@ -5,8 +5,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { worldVert, worldFrag } from './shaders.js?v=24';
-import { LU, Ambient, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, Ticket, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=24';
+import { worldVert, worldFrag } from './shaders.js?v=25';
+import { LU, Ambient, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, Ticket, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=25';
 
 const C = (h) => new THREE.Color(h);
 // palette imposée et dégradés entre ses couleurs
@@ -85,12 +85,12 @@ const GradeShader = {
       uv = .5 + cu * (1. - uDistort * dot(cu, cu)) / (1. - uDistort * .25);
       vec2 c = uv - .5; float asp = uRes.x / uRes.y;
       float r2 = dot(c * vec2(asp, 1.), c * vec2(asp, 1.)) / (asp * asp * .25 + .25);
-      vec2 off = c * uCA * (1. + r2 * 3.);
-      vec3 col = vec3(texture2D(tDiffuse, uv + off).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv - off).b);
+      // aucune séparation des couches RVB : l'image reste nette sur tous les éléments
+      vec3 col = texture2D(tDiffuse, uv).rgb;
       // traînées anamorphiques horizontales
       if(uStreak > 0.){
         vec3 s = vec3(0.);
-        for(int i = 1; i <= 4; i++){ float o = float(i * i) * .0075; s += (hot(uv + vec2(o, 0.), 1.7, 4.) + hot(uv - vec2(o, 0.), 1.7, 4.)) / float(i + 1); }
+        for(int i = 1; i <= 4; i++){ float o = float(i * i) * .0075; s += (hot(uv + vec2(o, 0.), 4., 12.) + hot(uv - vec2(o, 0.), 4., 12.)) / float(i + 1); }
         col += s * uStreak * vec3(.5, .66, 1.);
       }
       // reflets internes de l'objectif (fantômes symétriques par rapport au centre)
@@ -461,18 +461,17 @@ export class World {
     this.bubbles.points.visible = fxOn; this.reef.mesh.visible = this.reef.mesh.visible && fxOn;
 
     // ---------- Post ----------
-    this.bloom.strength = under ? lerp(.5, 1.0, smooth(20, 300, depth)) : .22;
-    this.bloom.threshold = under ? .95 : 1.05;
-    this.bloom.radius = under ? .75 : .55;
+    this.bloom.strength = under ? lerp(.45, .9, smooth(20, 300, depth)) : .22;
+    this.bloom.threshold = under ? 1.0 : 1.05;
+    this.bloom.radius = .6;
     const G = this.grade.uniforms, rich = this.level >= 2;
     const deep = smooth(20, 600, depth);
     G.uTime.value = time;
     G.uVig.value = under ? lerp(.42, .72, smooth(0, 900, depth)) : .3;
     G.uWarp.value = under ? (1 - smooth(4, 40, depth)) * .7 : 0;
     G.uDistort.value = under ? .1 : .035;            // l'eau grossit et courbe un peu l'image
-    G.uCA.value = under ? .0018 : .0011;
-    G.uStreak.value = rich ? (under ? .16 * smooth(120, 400, depth) : .1) : 0;   // traînées : soleil en surface, bioluminescence en profondeur
-    G.uFlare.value = rich ? (under ? .12 * (1 - deep) : 1) : 0;
+    G.uStreak.value = rich && !under ? .1 : 0;   // traînées : seulement l'éclat du soleil en surface (jamais sur les textes)
+    G.uFlare.value = rich && !under ? 1 : 0;
     G.uExpo.value = under ? lerp(.9, 1.05, deep) : .95;
     G.uContrast.value = under ? lerp(1.14, 1.22, deep) : 1.12;
     G.uSat.value = under ? lerp(.9, 1, deep) : .94;

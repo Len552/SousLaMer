@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LIB } from './shaders.js?v=11';
+import { LIB } from './shaders.js?v=12';
 
 // ======================================================================
 //  Espèces modélisées en code : géométries procédurales + shaders sur mesure.
@@ -627,7 +627,7 @@ export class ReefFish {
 // ======================================================================
 const HORSE_VS = /* glsl */`
 attribute float aPart;
-uniform float uFlut, uBreath;
+uniform float uFlut, uBreath, uSeed;
 varying float vPart;
 void main(){
   vec3 p = position; vec3 n = normal;
@@ -639,83 +639,90 @@ void main(){
   float head = smoothstep(.68, .8, p.y);
   p.x += head * sin(uTime * .7) * .006 * (p.y - .68) * 10.;
   p.xz *= 1. + uBreath * .02 * smoothstep(.3, .5, p.y) * smoothstep(.72, .55, p.y);
+  // la queue spiralée se déroule et s'enroule doucement
+  float tl = smoothstep(.12, -.1, p.y);
+  p.x += tl * sin(uTime * .8 + uSeed) * .012 * (.12 - p.y) * 4.;
   vec4 w = modelMatrix * vec4(p, 1.);
   vW = w.xyz; vN = normalize(mat3(modelMatrix) * n);
   gl_Position = projectionMatrix * viewMatrix * w;
 }`;
 const HORSE_FS = /* glsl */`
 varying float vPart;
-uniform float uHover;
+uniform float uHover, uSeed;
 void main(){
   vec3 V = normalize(cameraPosition - vW);
   vec3 N = nrm(vN); if(!gl_FrontFacing) N = -N;
-  vec3 gold = vec3(1., .62, .12), pale = vec3(1., .86, .45), deep = vec3(.62, .22, .03), lime = vec3(.7, 1., .0);
+  float fr = 1. - max(dot(N, V), 0.);
+  // palette d'après nature : chair translucide lilas-nacre, ventre sable, queue ambrée, nageoire bleue
+  vec3 lilac = vec3(.5, .36, .66), nacre = vec3(.78, .66, .72), sand = vec3(.8, .56, .34), amber = vec3(.95, .42, .1);
+  vec3 bio = vec3(.35, .75, 1.), mag = vec3(1., .2, .95);
+  float pulse = .6 + .4 * sin(uTime * 1.1 + uSeed * 3.);
   vec3 col; float alpha = 1.;
   if(vPart > .5 && vPart < 2.5){
-    float ray = abs(cos(vUv.x * 3.14159 * 14.));
-    vec3 a = mix(pale, gold, .3) * (.75 + .35 * ray);
-    col = shade(a, N, V, vW, .4, 1.6, pale, .4) + rimGlow(N, V, lime, 2.) * .3;
-    alpha = (.35 + .45 * ray) * smoothstep(1., .94, vUv.y) * smoothstep(0., .06, vUv.y);
+    // nageoires : membrane bleue translucide, rayons fins lumineux
+    float ray = pow(abs(cos(vUv.x * 3.14159 * (vPart < 1.5 ? 18. : 9.))), 3.);
+    vec3 a = mix(vec3(.12, .3, .9), vec3(.45, .75, 1.), ray);
+    col = shade(a, N, V, vW, .35, 1.8, bio, .5) * .8;
+    col += bio * (.25 + .55 * ray) * vUv.y * pulse * (.4 + uGlow);
+    alpha = (.25 + .55 * ray) * smoothstep(1., .9, vUv.y) * smoothstep(0., .08, vUv.y);
   } else if(vPart > 2.5){
     float v = vUv.y;
-    col = mix(vec3(.01), mix(vec3(.7, .5, .1), vec3(.9, .8, .3), smoothstep(.86, .8, v)), smoothstep(.93, .91, v));
-    col = mix(col, gold * .8, smoothstep(.76, .7, v));
+    col = mix(vec3(.01), mix(vec3(.55, .4, .2), vec3(.85, .75, .45), smoothstep(.86, .8, v)), smoothstep(.93, .91, v));
+    col = mix(col, lilac * .7, smoothstep(.76, .7, v));
     col = shade(col, N, V, vW, .03, 0., vec3(0.), 2.);
     col += pow(max(dot(reflect(-V, N), uKeyDir), 0.), 200.) * 2.5;
   } else {
     float t = vUv.x, a = vUv.y;
-    // anneaux osseux + crêtes longitudinales + tubercules
-    float rings = t * 150.;
-    float ring = pow(abs(sin(rings * 3.14159)), .6);
+    // anneaux osseux, crêtes, tubercules
+    float ring = pow(abs(sin(t * 170. * 3.14159)), .6);
     float ridge = pow(abs(cos(a * 3.14159 * 4.)), 6.);
     float tub = smoothstep(.75, 1., ring) * smoothstep(.6, 1., ridge);
-    float grain = n3(vO * 160.);
-    float h = (1. - ring) * .45 + ridge * .3 + tub * .8 + grain * .15;
-    N = bumpN(N, vW, h, .0028);
-    float spots = smoothstep(.8, .84, n3(vO * 150. + 3.)) * .8;
-    vec3 c = mix(gold, pale, smoothstep(.4, 1., ridge) * .5 + tub * .4);
-    c = mix(c, deep, (1. - ring) * .55);
-    c = mix(c, deep * .6, smoothstep(.55, .3, n3(vO * 9.)) * .45);
-    c = mix(c, deep * .8, smoothstep(.5, .7, n3(vec3(t * 40., a * 3., 0.))) * .3);
-    c = mix(c, vec3(1.), spots * .6);
-    col = shade(c, N, V, vW, .5 - tub * .3, .7, gold, .55 + tub * .5);
-    col += lime * spots * .35 * (.3 + uGlow);
-    col += rimGlow(N, V, mix(lime, uRimCol, .4), 3.) * .7;
+    float grain = n3(vO * 180. + uSeed);
+    // taches sombres (mouchetures) et ponctuations blanches
+    vec2 c1 = cell2(vec2(t * 150., a * 9.) + uSeed * 7.);
+    float dark = smoothstep(.26, .12, c1.x) * step(.4, h21(floor(vec2(t * 150., a * 9.) + uSeed * 7.)));
+    vec2 c2 = cell2(vec2(t * 380., a * 22.) + 3.1);
+    float white = smoothstep(.18, .06, c2.x) * step(.45, n3(vO * 40. + 5.));
+    float h = (1. - ring) * .4 + ridge * .25 + tub * .8 + grain * .2 - dark * .15;
+    N = bumpN(N, vW, h, .0026);
+    // teinte : lilas sur le dos, sable sur le ventre, ambre vers la queue et le museau
+    vec3 c = mix(lilac, nacre, smoothstep(.35, .8, n3(vO * 7. + uSeed)) * .6);
+    c = mix(c, sand, smoothstep(.4, .75, n3(vO * 4. + 2. + uSeed)) * .35);
+    float tail = smoothstep(.42, .05, t), snout = smoothstep(.88, 1., t);
+    c = mix(c, amber, tail * .85 + snout * .45);
+    c = mix(c, c * .72, (1. - ring) * .35);
+    c = mix(c, vec3(1.), tub * .25);
+    c = mix(c, vec3(.1, .04, .08), dark * .9);
+    c = mix(c, vec3(.95, .92, .9), white * .55);
+    // translucidité : la lumière traverse la chair (bords plus clairs et froids, cœur chaud)
+    col = shade(c, N, V, vW, .45 - tub * .25, 1.5, mix(amber, lilac, .4), .5 + tub * .5) * .78;
+    col += mix(amber, vec3(.55, .45, 1.), fr) * pow(fr, 1.5) * .3;
+    col = mix(col, col * vec3(.9, .95, 1.1), fr * .4);
+    // bioluminescence : points luminescents, liseré néon, anneaux qui pulsent
+    float glowDots = smoothstep(.16, .04, c2.x) * step(.68, h21(floor(vec2(t * 380., a * 22.) + 3.1)));
+    float wave = .5 + .5 * sin(t * 40. - uTime * 1.6 + uSeed);
+    col += bio * glowDots * (2. + 2.4 * wave) * (.4 + uGlow);
+    col += mag * tub * .12 * wave * (.3 + uGlow);
+    col += rimGlow(N, V, mix(bio, uRimCol, .5), 3.) * .9 * pulse;
   }
-  col *= 1. + uHover * .15;
+  col *= 1. + uHover * .25;
   gl_FragColor = vec4(fogW(col, vW), alpha);
-}`;
-const BRANCH_FS = /* glsl */`
-void main(){
-  vec3 V = normalize(cameraPosition - vW);
-  vec3 N = nrm(vN);
-  // écorce de gorgone : polypes en relief, teinte pourpre
-  vec2 c = cell2(vec2(vUv.x * 420., vUv.y * 7.));
-  float pol = smoothstep(.26, .1, c.x);
-  float h = pol * .8 + n3(vO * 60.) * .3;
-  N = bumpN(N, vW, h, .004);
-  vec3 a = mix(vec3(.30, .03, .12), vec3(.55, .08, .22), n3(vO * 6.));
-  a = mix(a, vec3(1., .45, .7), pol * .6);
-  vec3 col = shade(a, N, V, vW, .7, .6, vec3(.9, .2, .4), .25);
-  float tw = .5 + .5 * sin(uTime * 1.3 + h31(floor(vec3(vUv.x * 420., vUv.y * 7., 0.))) * 30.);
-  col += vec3(1., .05, .9) * pol * tw * (.15 + .9 * uGlow) * smoothstep(.2, .05, c.x);
-  col += rimGlow(N, V, vec3(1., .2, .8), 3.) * .25;
-  gl_FragColor = vec4(fogW(col, vW), 1.);
 }`;
 
 export class Seahorse {
-  constructor() {
+  constructor({ seed = 0 } = {}) {
     const g = new THREE.Group();
-    // colonne vertébrale : queue enroulée autour de la branche (axe X, rayon .045), puis corps, cou, tête
-    const R = .06, pts = [], rads = [], bel = [];
-    const coilN = 12;
+    // colonne vertébrale : queue libre enroulée en spirale vers l'avant, puis corps, cou, tête
+    const pts = [], rads = [], bel = [];
+    const coilN = 26, C = V3(.045 + .095, -.07, .05);
     for (let i = 0; i < coilN; i++) {
-      const k = i / (coilN - 1), th = lerp(-2.4 * Math.PI, 0, k);
-      pts.push(V3(lerp(-.07, .035, k), R * Math.sin(th), R * Math.cos(th)));
-      rads.push(lerp(.006, .015, k)); bel.push(0);
+      const k = i / (coilN - 1), ph = lerp(2.25 * Math.PI, 0, k);   // de la pointe (centre) vers l'extérieur
+      const r = .095 * (1 - ph / (2.7 * Math.PI));
+      pts.push(V3(C.x - r * Math.cos(ph), C.y - r * Math.sin(ph), C.z + .012 * Math.sin(ph * .5)));
+      rads.push(lerp(.007, .019, Math.pow(k, .7))); bel.push(0);
     }
     const body = [
-      [.045, .09, .055, .017, 0], [.04, .19, .045, .021, 0], [.012, .29, .035, .028, 0], [-.03, .38, .025, .04, .2],
+      [.045, .09, .055, .021, 0], [.04, .19, .045, .024, 0], [.012, .29, .035, .028, 0], [-.03, .38, .025, .04, .2],
       [-.05, .47, .02, .062, .7], [-.05, .56, .02, .07, .8], [-.06, .645, .02, .055, .4], [-.068, .71, .02, .04, .1],
       [-.05, .775, .02, .046, 0], [-.01, .815, .02, .052, 0], [.045, .815, .02, .04, 0], [.1, .795, .02, .022, 0],
       [.16, .78, .02, .019, 0], [.205, .772, .02, .023, 0], [.214, .771, .02, .006, 0],
@@ -746,34 +753,17 @@ export class Seahorse {
     });
     setPart(pect, 2);
     const geo = mergeGeometries([tube, eye, eye2, crown], false);
-    this.U = { uFlut: { value: 24 }, uBreath: { value: 0 }, uHover: { value: 0 } };
+    this.U = { uFlut: { value: 24 }, uBreath: { value: 0 }, uHover: { value: 0 }, uSeed: { value: seed } };
     const opaque = new THREE.Mesh(geo, material({ vs: HORSE_VS, fs: HORSE_FS, uniforms: this.U }));
     const fins = new THREE.Mesh(mergeGeometries([dorsal, pect], false), material({ vs: HORSE_VS, fs: HORSE_FS, uniforms: this.U, side: THREE.DoubleSide, transparent: true, depthWrite: false }));
     opaque.frustumCulled = fins.frustumCulled = false;
     fins.renderOrder = 2;
     g.add(opaque, fins);
 
-    // branche : axe principal + rameaux
-    const rnd = seeded(9);
-    const bPts = [];
-    for (let i = 0; i <= 10; i++) { const x = lerp(-3.4, .9, i / 10); bPts.push(V3(x, .06 * Math.sin(x * 1.3) + .03 * Math.sin(x * 3.1) - (x < 0 ? 0 : .0) - .02 * x, .03 * Math.sin(x * 2.2))); }
-    // la portion sous la queue doit passer par l'origine
-    const main = new THREE.CatmullRomCurve3(bPts.map(p => { const k = Math.exp(-p.x * p.x * 6); return p.multiplyScalar(1).setY(p.y * (1 - k)).setZ(p.z * (1 - k)); }));
-    const branchGeos = [sweep(main, 260, 14, (t) => { const r = (lerp(.07, .04, t) * (1 + .08 * Math.sin(t * 40))) * (1 - smooth(.8, 1, t) * .85); return [r, r, r]; }, { param: 'at' })];
-    const twigs = [[.25, 1], [.55, -1], [.8, -1], [.12, -1]];
-    for (const [t0, sd] of twigs) {
-      const p0 = main.getPointAt(t0);
-      const len = .7 + rnd() * .8, ang = sd * (.6 + rnd() * .5);
-      const tw = [];
-      for (let k = 0; k <= 5; k++) { const s = k / 5; tw.push(V3(p0.x + Math.sin(ang * .3) * s * len * .6 + .1 * s * s, p0.y + sd * s * len * Math.cos(ang * .3) * .9, p0.z + (rnd() - .5) * .3 * s)); }
-      branchGeos.push(sweep(new THREE.CatmullRomCurve3(tw), 60, 9, (t) => { const r = .026 * Math.pow(1 - t, .7) + .002; return [r, r, r]; }, { param: 'at' }));
-    }
-    const bm = new THREE.Mesh(mergeGeometries(branchGeos, false), material({ vs: PLAIN_VS, fs: BRANCH_FS }));
-    g.add(bm);
     this.group = g;
   }
   update(time, { hover = 0 }) {
-    this.U.uBreath.value = Math.sin(time * 1.6);
+    this.U.uBreath.value = Math.sin(time * 1.6 + this.U.uSeed.value * 2.);
     this.U.uHover.value = hover;
   }
 }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LIB } from './shaders.js?v=12';
+import { LIB } from './shaders.js?v=13';
 
 // ======================================================================
 //  Espèces modélisées en code : géométries procédurales + shaders sur mesure.
@@ -648,76 +648,61 @@ void main(){
 }`;
 const HORSE_FS = /* glsl */`
 varying float vPart;
-uniform float uHover, uSeed;
+uniform float uHover, uSeed, uLum;
+uniform vec3 uC1, uC2, uC3;
 void main(){
+  // même matière que la méduse : gélatine translucide, lumière émise, transparence additive
   vec3 V = normalize(cameraPosition - vW);
-  vec3 N = nrm(vN); if(!gl_FrontFacing) N = -N;
-  float fr = 1. - max(dot(N, V), 0.);
-  // palette d'après nature : chair translucide lilas-nacre, ventre sable, queue ambrée, nageoire bleue
-  vec3 lilac = vec3(.5, .36, .66), nacre = vec3(.78, .66, .72), sand = vec3(.8, .56, .34), amber = vec3(.95, .42, .1);
-  vec3 bio = vec3(.35, .75, 1.), mag = vec3(1., .2, .95);
-  float pulse = .6 + .4 * sin(uTime * 1.1 + uSeed * 3.);
-  vec3 col; float alpha = 1.;
+  vec3 N = nrm(vN);
+  float f = 1. - abs(dot(N, V));
+  float back = gl_FrontFacing ? 1. : .55;
+  float wave = .5 + .5 * sin(vUv.x * 36. - uTime * 1.7 + uSeed);
+  vec3 col = vec3(0.);
   if(vPart > .5 && vPart < 2.5){
-    // nageoires : membrane bleue translucide, rayons fins lumineux
-    float ray = pow(abs(cos(vUv.x * 3.14159 * (vPart < 1.5 ? 18. : 9.))), 3.);
-    vec3 a = mix(vec3(.12, .3, .9), vec3(.45, .75, 1.), ray);
-    col = shade(a, N, V, vW, .35, 1.8, bio, .5) * .8;
-    col += bio * (.25 + .55 * ray) * vUv.y * pulse * (.4 + uGlow);
-    alpha = (.25 + .55 * ray) * smoothstep(1., .9, vUv.y) * smoothstep(0., .08, vUv.y);
+    // nageoires : voile à rayons lumineux qui vibre
+    float ray = pow(abs(cos(vUv.x * 3.14159 * (vPart < 1.5 ? 18. : 9.))), 4.);
+    float edge = smoothstep(.75, 1., vUv.y);
+    col = uC1 * (.06 + ray * .5 + edge * .35) * smoothstep(0., .15, vUv.y);
+    col += uC3 * ray * edge * .5;
   } else if(vPart > 2.5){
+    // œil : anneau néon et pupille brillante
     float v = vUv.y;
-    col = mix(vec3(.01), mix(vec3(.55, .4, .2), vec3(.85, .75, .45), smoothstep(.86, .8, v)), smoothstep(.93, .91, v));
-    col = mix(col, lilac * .7, smoothstep(.76, .7, v));
-    col = shade(col, N, V, vW, .03, 0., vec3(0.), 2.);
-    col += pow(max(dot(reflect(-V, N), uKeyDir), 0.), 200.) * 2.5;
+    col = uC3 * smoothstep(.8, .9, v) * smoothstep(.97, .9, v) * 1.4 + vec3(1.) * smoothstep(.96, .99, v) * .8 + uC1 * pow(f, 2.) * .4;
   } else {
     float t = vUv.x, a = vUv.y;
-    // anneaux osseux, crêtes, tubercules
-    float ring = pow(abs(sin(t * 170. * 3.14159)), .6);
-    float ridge = pow(abs(cos(a * 3.14159 * 4.)), 6.);
-    float tub = smoothstep(.75, 1., ring) * smoothstep(.6, 1., ridge);
-    float grain = n3(vO * 180. + uSeed);
-    // taches sombres (mouchetures) et ponctuations blanches
+    // voile : bord brillant (fresnel), cœur presque invisible
+    col += uC1 * (pow(f, 2.2) * .8 + .01);
+    // anneaux osseux et crêtes, comme les canaux de la méduse
+    float ring = smoothstep(.12, .0, abs(fract(t * 170.) - .5) - .38);
+    float ridge = smoothstep(.06, .0, abs(fract(a * 4.) - .5) - .44);
+    col += uC1 * (ring * .06 + ridge * .03) * f;
+    // mouchetures : taches lumineuses qui pulsent (gonades de la méduse)
     vec2 c1 = cell2(vec2(t * 150., a * 9.) + uSeed * 7.);
-    float dark = smoothstep(.26, .12, c1.x) * step(.4, h21(floor(vec2(t * 150., a * 9.) + uSeed * 7.)));
-    vec2 c2 = cell2(vec2(t * 380., a * 22.) + 3.1);
-    float white = smoothstep(.18, .06, c2.x) * step(.45, n3(vO * 40. + 5.));
-    float h = (1. - ring) * .4 + ridge * .25 + tub * .8 + grain * .2 - dark * .15;
-    N = bumpN(N, vW, h, .0026);
-    // teinte : lilas sur le dos, sable sur le ventre, ambre vers la queue et le museau
-    vec3 c = mix(lilac, nacre, smoothstep(.35, .8, n3(vO * 7. + uSeed)) * .6);
-    c = mix(c, sand, smoothstep(.4, .75, n3(vO * 4. + 2. + uSeed)) * .35);
-    float tail = smoothstep(.42, .05, t), snout = smoothstep(.88, 1., t);
-    c = mix(c, amber, tail * .85 + snout * .45);
-    c = mix(c, c * .72, (1. - ring) * .35);
-    c = mix(c, vec3(1.), tub * .25);
-    c = mix(c, vec3(.1, .04, .08), dark * .9);
-    c = mix(c, vec3(.95, .92, .9), white * .55);
-    // translucidité : la lumière traverse la chair (bords plus clairs et froids, cœur chaud)
-    col = shade(c, N, V, vW, .45 - tub * .25, 1.5, mix(amber, lilac, .4), .5 + tub * .5) * .78;
-    col += mix(amber, vec3(.55, .45, 1.), fr) * pow(fr, 1.5) * .3;
-    col = mix(col, col * vec3(.9, .95, 1.1), fr * .4);
-    // bioluminescence : points luminescents, liseré néon, anneaux qui pulsent
-    float glowDots = smoothstep(.16, .04, c2.x) * step(.68, h21(floor(vec2(t * 380., a * 22.) + 3.1)));
-    float wave = .5 + .5 * sin(t * 40. - uTime * 1.6 + uSeed);
-    col += bio * glowDots * (2. + 2.4 * wave) * (.4 + uGlow);
-    col += mag * tub * .12 * wave * (.3 + uGlow);
-    col += rimGlow(N, V, mix(bio, uRimCol, .5), 3.) * .9 * pulse;
+    float spot = smoothstep(.26, .1, c1.x) * step(.42, h21(floor(vec2(t * 150., a * 9.) + uSeed * 7.)));
+    col += uC2 * spot * (.55 + .8 * wave);
+    // granules scintillants
+    vec2 c2 = cell2(vec2(t * 380., a * 22.) + 3.1 + uSeed);
+    float gr = smoothstep(.16, .04, c2.x) * step(.55, h21(floor(vec2(t * 380., a * 22.) + 3.1 + uSeed)));
+    col += mix(uC1, vec3(1.), .45) * gr * .6 * (.6 + .4 * sin(uTime * 3. + vO.y * 40. + uSeed));
+    // pointe de la queue, museau, couronne : accents néon
+    col += uC3 * (smoothstep(.08, .0, t) * .9 + smoothstep(.97, 1., t) * .6) ;
   }
-  col *= 1. + uHover * .25;
-  gl_FragColor = vec4(fogW(col, vW), alpha);
+  col *= back * uLum * (1. + uHover * .9);
+  if(any(isnan(col))) col = vec3(0.);
+  gl_FragColor = vec4(max(col, 0.), 1.);
 }`;
 
 export class Seahorse {
-  constructor({ seed = 0 } = {}) {
+  constructor({ seed = 0, variant = 0 } = {}) {
     const g = new THREE.Group();
+    // variante : la seconde est plus élancée (museau long, ventre fin, queue plus enroulée)
+    const vb = variant ? .78 : 1, vs = variant ? 1.18 : 1, vt = variant ? 2.7 : 2.25;
     // colonne vertébrale : queue libre enroulée en spirale vers l'avant, puis corps, cou, tête
     const pts = [], rads = [], bel = [];
     const coilN = 26, C = V3(.045 + .095, -.07, .05);
     for (let i = 0; i < coilN; i++) {
-      const k = i / (coilN - 1), ph = lerp(2.25 * Math.PI, 0, k);   // de la pointe (centre) vers l'extérieur
-      const r = .095 * (1 - ph / (2.7 * Math.PI));
+      const k = i / (coilN - 1), ph = lerp(vt * Math.PI, 0, k);   // de la pointe (centre) vers l'extérieur
+      const r = .095 * (1 - ph / ((vt + .45) * Math.PI));
       pts.push(V3(C.x - r * Math.cos(ph), C.y - r * Math.sin(ph), C.z + .012 * Math.sin(ph * .5)));
       rads.push(lerp(.007, .019, Math.pow(k, .7))); bel.push(0);
     }
@@ -727,7 +712,11 @@ export class Seahorse {
       [-.05, .775, .02, .046, 0], [-.01, .815, .02, .052, 0], [.045, .815, .02, .04, 0], [.1, .795, .02, .022, 0],
       [.16, .78, .02, .019, 0], [.205, .772, .02, .023, 0], [.214, .771, .02, .006, 0],
     ];
-    for (const [x, y, z, r, b] of body) { pts.push(V3(x, y, z)); rads.push(r); bel.push(b); }
+    for (const [x, y, z, r, b] of body) {
+      // museau allongé pour la variante
+      const sx = x > .04 && y > .76 ? .045 + (x - .045) * vs : x;
+      pts.push(V3(sx, y, z)); rads.push(r * (variant && y > .4 && y < .7 ? .9 : 1)); bel.push(b * vb);
+    }
     const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
     const nP = pts.length;
     const interp = (arr, t) => { const f = t * (nP - 1), i = Math.min(nP - 2, Math.floor(f)), k = f - i; const s = k * k * (3 - 2 * k); return lerp(arr[i], arr[i + 1], s); };
@@ -742,7 +731,7 @@ export class Seahorse {
     // œil, couronne, nageoires
     const eye = new THREE.SphereGeometry(.017, 20, 14); eye.rotateX(Math.PI / 2); eye.translate(.012, .822, .02 + .046); setPart(eye, 3);
     const eye2 = new THREE.SphereGeometry(.017, 20, 14); eye2.rotateX(-Math.PI / 2); eye2.translate(.012, .822, .02 - .046); setPart(eye2, 3);
-    const crown = new THREE.ConeGeometry(.018, .05, 10, 4); crown.rotateZ(.35); crown.translate(-.035, .86, .02); setPart(crown, 0);
+    const crown = new THREE.ConeGeometry(.018, variant ? .075 : .05, 10, 4); crown.rotateZ(.35); crown.translate(-.035, .86, .02); setPart(crown, 0);
     const dorsal = grid(30, 8, (s, r, p) => {
       const y = lerp(.43, .58, s), bx = -.05 - .062 * (1 + .7 * .0) - .002;
       p.set(bx - r * .06 * Math.sin(Math.PI * Math.min(1, s * 1.05)) ** .5, y + r * .015, .02);
@@ -753,9 +742,15 @@ export class Seahorse {
     });
     setPart(pect, 2);
     const geo = mergeGeometries([tube, eye, eye2, crown], false);
-    this.U = { uFlut: { value: 24 }, uBreath: { value: 0 }, uHover: { value: 0 }, uSeed: { value: seed } };
-    const opaque = new THREE.Mesh(geo, material({ vs: HORSE_VS, fs: HORSE_FS, uniforms: this.U }));
-    const fins = new THREE.Mesh(mergeGeometries([dorsal, pect], false), material({ vs: HORSE_VS, fs: HORSE_FS, uniforms: this.U, side: THREE.DoubleSide, transparent: true, depthWrite: false }));
+    // couleurs de la méduse ; la variante inverse les rôles (corps magenta, taches cyan)
+    const pal = variant
+      ? [new THREE.Color(.85, .2, 1.), new THREE.Color(.3, .7, 1.), new THREE.Color(.7, 1., 0.)]
+      : [new THREE.Color(.35, .62, 1.), new THREE.Color(1., 0., .96), new THREE.Color(.7, 1., 0.)];
+    this.U = { uFlut: { value: variant ? 30 : 24 }, uBreath: { value: 0 }, uHover: { value: 0 }, uSeed: { value: seed }, uLum: { value: 1 },
+      uC1: { value: pal[0] }, uC2: { value: pal[1] }, uC3: { value: pal[2] } };
+    const add = { blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide };
+    const opaque = new THREE.Mesh(geo, material({ vs: HORSE_VS, fs: HORSE_FS, uniforms: this.U, ...add }));
+    const fins = new THREE.Mesh(mergeGeometries([dorsal, pect], false), material({ vs: HORSE_VS, fs: HORSE_FS, uniforms: this.U, ...add }));
     opaque.frustumCulled = fins.frustumCulled = false;
     fins.renderOrder = 2;
     g.add(opaque, fins);
@@ -765,6 +760,7 @@ export class Seahorse {
   update(time, { hover = 0 }) {
     this.U.uBreath.value = Math.sin(time * 1.6 + this.U.uSeed.value * 2.);
     this.U.uHover.value = hover;
+    this.U.uLum.value = .9 + .1 * Math.sin(time * 1.2 + this.U.uSeed.value * 3.);
   }
 }
 

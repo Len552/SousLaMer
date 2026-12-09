@@ -4,8 +4,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { worldVert, worldFrag } from './shaders.js?v=12';
-import { LU, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, TicketRocks, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=12';
+import { worldVert, worldFrag } from './shaders.js?v=13';
+import { LU, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, TicketRocks, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=13';
 
 const C = (h) => new THREE.Color(h);
 const P = {
@@ -149,7 +149,7 @@ export class World {
     this.bubbles = new Bubbles({ max: mobile ? 200 : 360 });
     this.reef = new ReefFish({ max: 30 });
     this.ray = new THREE.Raycaster(); this.ndc = new THREE.Vector2(); this.ptrPrev = null; this.ptrSpeed = 0; this.mouseAmt = 0; this.bubAcc = 0; this.fishCD = 0;
-    this.horse = new Seahorse({ seed: 0 }); this.horse2 = new Seahorse({ seed: 1.7 });
+    this.horse = new Seahorse({ seed: 0 }); this.horse2 = new Seahorse({ seed: 1.7, variant: 1 }); this.h2hover = 0;
     this.manta = new Manta();
     this.jelly = new Jellyfish({ tentacles: mobile ? 48 : 72 });
     this.ticket = new TicketRocks();
@@ -381,19 +381,22 @@ export class World {
     } else if (s.key === 'horse') {
       // deux hippocampes en suspension : un grand au premier plan, un moyen plus loin
       const yy = (g + drift) * T * 1.2;
-      const z = -4.6, hx = port ? -.3 : -.46, hy = port ? -.34 : -.06, sc = port ? 2.0 : 3.1;
+      const z = -4.6, hx = port ? -.3 : -.36, hy = port ? -.34 : -.06, sc = port ? 2.0 : 3.1;
       const f1 = Math.sin(time * .55) * .05 + Math.sin(time * .23) * .03;
       this.horse.group.position.set(this.wx(hx, z), this.wy(hy + yy, z) - .45 * sc + f1, z);
       this.horse.group.scale.setScalar(sc);
       this.horse.group.rotation.set(.05 + look.y * .05, -.25 + look.x * .25 + ent * .6 - ext * .4, .12 + Math.sin(time * .4) * .04 - ent * .3 + ext * .25);
       this.horse.update(time, { hover: H });
-      const z2 = -6.2, hx2 = port ? .34 : .02, hy2 = port ? -.6 : -.5, sc2 = sc * .7;
+      const z2 = -6.2, hx2 = port ? .3 : -.76, hy2 = port ? -.6 : -.3, sc2 = sc * .72;
       const yy2 = (g + drift) * T * 1.08;
       const f2 = Math.sin(time * .47 + 2.1) * .06 + Math.sin(time * .19 + 1.) * .03;
       this.horse2.group.position.set(this.wx(hx2, z2), this.wy(hy2 + yy2, z2) - .45 * sc2 + f2, z2);
       this.horse2.group.scale.setScalar(sc2);
       this.horse2.group.rotation.set(.04 + look.y * .04, -.55 + look.x * .2 + ent * .5 - ext * .3, .08 + Math.sin(time * .33 + 1.) * .05 - ent * .25 + ext * .2);
-      this.horse2.update(time, { hover: H * .6 });
+      const r2 = this.project(this.horse2.group), R2 = Math.min(this.w, this.h) * .16;
+      const d2 = st.pointer.active ? Math.hypot(st.pointer.x - r2.x, st.pointer.y - (r2.y - this.h * .12)) : 1e9;
+      this.h2hover = lerp(this.h2hover, d2 < R2 ? 1 - smooth(R2 * .6, R2, d2) : 0, 1 - Math.exp(-dt * 4));
+      this.horse2.update(time, { hover: this.h2hover });
     } else if (s.key === 'manta') {
       const z = -6.4;
       const mx = port ? .1 : .26, my = port ? -.12 : .22;

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LIB } from './shaders.js?v=29';
+import { LIB } from './shaders.js?v=30';
 
 // ======================================================================
 //  Espèces modélisées en code : géométries procédurales + shaders sur mesure.
@@ -970,22 +970,8 @@ export class Manta {
 const JELLY_COMMON = /* glsl */`
 uniform float uPulse, uPush, uPushR;
 uniform vec3 uPtr;
-// au survol, filaments et bras s'écartent du pointeur (calcul dans l'espace monde, face caméra)
-vec3 pushW(vec3 w, float k, float h){
-  // filaments légers : la partie située sous le pointeur est chassée sur les côtés,
-  // et l'écart grandit vers les pointes (ils s'éventaillent au lieu de faire un tube)
-  float R = uPushR, dx = w.x - uPtr.x;
-  float fx = exp(-dx * dx / (R * R * 1.6));
-  float below = smoothstep(uPtr.y + R * .5, uPtr.y - R * .4, w.y);
-  float deep = clamp((uPtr.y - w.y) / (R * 3.), 0., 1.);
-  float amp = (.6 + .8 * h) * (.55 + 1.1 * deep);
-  float f = uPush * k * fx * below * amp;
-  float side = dx / (abs(dx) + R * .15);
-  w.x += side * f * R * 1.1;
-  w.z += (h - .5) * f * R * 1.4;
-  w.y += f * R * .25 * deep;
-  return w;
-}
+// décalage amorti de chaque filament (ressort calculé côté CPU), en repère local
+uniform vec3 uOff[76]; uniform float uNT;
 float pulse(){ return uPulse; }
 vec3 bellPos(float s, float a, float R, float H){
   float c = pulse();
@@ -1051,7 +1037,7 @@ void main(){
 }`;
 const ARM_VS = JELLY_COMMON + /* glsl */`
 attribute float aK;
-uniform float uR, uLen;
+uniform float uR, uLen, uH;
 varying float vT, vE;
 void main(){
   float t = uv.y, e = uv.x * 2. - 1.;
@@ -1059,16 +1045,17 @@ void main(){
   float ang = aK * 1.5708 + .78;
   vec3 dir = vec3(cos(ang), 0., sin(ang));
   vec3 sd = vec3(-dir.z, 0., dir.x);
-  float L = uLen;
-  vec3 c = vec3(0., -.05, 0.) + dir * (.05 + t * .12 * uR) - vec3(0., t * L, 0.);
+  // les bras naissent sous la tête (au creux de l'ombrelle) et descendent sans coupure
+  float top = uH * .62, L = uLen + top;
+  vec3 c = vec3(0., top, 0.) + dir * (.02 + t * .12 * uR) - vec3(0., t * L, 0.);
   c += dir * sin(t * 4. - uTime * .9 + aK) * .12 * t * uR + sd * sin(t * 3. - uTime * .7 + aK * 2.) * .1 * t * uR;
   c.y += pulse() * .04 * t;
-  float w = mix(.16, .02, t) * uR * (1. + .25 * sin(t * 50. + aK));
+  float w = mix(.16, .02, t) * uR * (1. + .25 * sin(t * 50. + aK)) * smoothstep(0., .14, t);
+  float pk = smoothstep(.12, .75, t); c += uOff[int(uNT + aK + .5)] * pk * pk * (3. - 2. * pk);
   vec3 frill = dir * sin(t * 70. + e * 3. + aK) * .035 * abs(e) * uR;
   vec3 p = c + sd * e * w + frill;
   vO = p;
   vec4 wp = modelMatrix * vec4(p, 1.);
-  wp.xyz = pushW(wp.xyz, smoothstep(.05, .7, t) * .3, fract(aK * .37 + e * .1));
   vW = wp.xyz; vN = normalize(mat3(modelMatrix) * dir);
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`;
@@ -1081,6 +1068,8 @@ void main(){
   float fr = .5 + .5 * sin(vT * 70. + vE * 3.);
   vec3 col = mix(cyan * .25, mag * .9, edge) * (1. - vT * .75);
   col += mag * edge * fr * .5 * (1. - vT);
+  // naissance progressive sous la tête : aucune découpe nette
+  col *= smoothstep(0., .2, vT);
   col *= uLum * (1. + uHover * .35);
   col = mix(col, vec3(dot(col, vec3(.3, .5, .2))) * vec3(.12, .32, 1.) * 1.5, uMono);
   gl_FragColor = vec4(col * .7, 1.);
@@ -1110,9 +1099,9 @@ void main(){
     p.z += cos(t * 4.6 - uTime * .9 + aK * 23.) * .16 * t * uR;
     p.y += pulse() * .12 * t * uR;
   }
+  float pk = smoothstep(0., .85, t); p += uOff[int(aK * uNT + .5)] * pk * pk * (3. - 2. * pk);
   vO = p;
   vec4 w = modelMatrix * vec4(p, 1.);
-  w.xyz = pushW(w.xyz, smoothstep(0., .5, t), fract(aK * 71.3));
   vW = w.xyz; vN = vec3(0., 1., 0.);
   gl_Position = projectionMatrix * viewMatrix * w;
 }`;
@@ -1131,8 +1120,9 @@ export class Jellyfish {
   constructor({ tentacles = 72, lite = false, mono = 0, lum = 1 } = {}) {
     const g = new THREE.Group();
     this.U = { uPulse: { value: 0 }, uR: { value: 1 }, uH: { value: .62 }, uLen: { value: 3.3 }, uHover: { value: 0 }, uLum: { value: lum }, uMono: { value: mono },
-      uPtr: { value: new THREE.Vector3(0, 99, 0) }, uPush: { value: 0 }, uPushR: { value: .9 } };
-    this.lum = lum;
+      uPtr: { value: new THREE.Vector3(0, 99, 0) }, uPush: { value: 0 }, uPushR: { value: .9 },
+      uOff: { value: Array.from({ length: 76 }, () => new THREE.Vector3()) }, uNT: { value: Math.min(tentacles, 72) } };
+    this.lum = lum; tentacles = Math.min(tentacles, 72); this.nt = tentacles; this.vel = Array.from({ length: tentacles + 4 }, () => new THREE.Vector3());
     const add = { blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide };
     const bellG = lite ? new THREE.PlaneGeometry(1, 1, 40, 20) : new THREE.PlaneGeometry(1, 1, 96, 48);
     // uv suffisent : la forme est calculée dans le shader
@@ -1156,6 +1146,44 @@ export class Jellyfish {
     outer.renderOrder = 5; inner.renderOrder = 4; armM.renderOrder = 3; tl.renderOrder = 3;
     this.meshes = [outer, inner, armM, tl];
     this.group = g;
+  }
+  // ressort amorti par filament : les filaments proches du pointeur s'écartent ensemble,
+  // en éventail, puis reviennent lentement. ptr : point du pointeur (monde) ou null.
+  pointer(ptr, amt, dt) {
+    dt = Math.min(dt, .05);
+    const U = this.U, O = U.uOff.value, n = this.nt, g = this.group, Hh = U.uH.value;
+    g.updateMatrixWorld();
+    const M = g.matrixWorld, sc = g.scale.x;
+    if (!this.m3) { this.m3 = new THREE.Matrix3(); this.tmp = new THREE.Vector3(); this.tg = new THREE.Vector3(); this.inv4 = new THREE.Matrix4(); }
+    this.inv4.copy(M).invert(); this.m3.setFromMatrix4(this.inv4);
+    const R = .75 * sc, A = .7 * sc;
+    const kIn = 9, cIn = 2 * Math.sqrt(kIn), kOut = 1.6, cOut = 2.1 * Math.sqrt(kOut);
+    let mx = 0;
+    for (let i = 0; i < n + 4; i++) {
+      const tg = this.tg.set(0, 0, 0);
+      if (ptr && amt > .001) {
+        let L, rx, rz;
+        if (i < n) { const a = i / n * Math.PI * 2; L = U.uLen.value * (.8 + .5 * ((i / n * 37.17) % 1)); rx = Math.cos(a) * .94; rz = Math.sin(a) * .94; }
+        else { const a = (i - n) * 1.5708 + .78; L = 1.7; rx = Math.cos(a) * .15; rz = Math.sin(a) * .15; }
+        // milieu du filament, en monde
+        const w = this.tmp.set(rx, -L * .5, rz).applyMatrix4(M);
+        const dx = w.x - ptr.x, dy = ptr.y - w.y, hl = L * .5 * sc;
+        const fx = Math.exp(-dx * dx / (R * R * 2.2));
+        const fy = 1 - smooth(hl * .9, hl * 1.5, Math.abs(dy));
+        const f = amt * fx * fy;
+        if (f > 1e-3) {
+          const side = dx / (Math.abs(dx) + R * .35), hh = ((i * 0.618) % 1) - .5;
+          tg.set(side * f * A, f * A * .12, hh * f * A * .8).applyMatrix3(this.m3);
+        }
+      }
+      const off = O[i], v = this.vel[i];
+      const push = tg.lengthSq() > off.lengthSq();
+      const K = push ? kIn : kOut, C = push ? cIn : cOut;
+      v.x += ((tg.x - off.x) * K - v.x * C) * dt; v.y += ((tg.y - off.y) * K - v.y * C) * dt; v.z += ((tg.z - off.z) * K - v.z * C) * dt;
+      off.addScaledVector(v, dt);
+      mx = Math.max(mx, off.lengthSq() + v.lengthSq());
+    }
+    return mx;
   }
   update(time, { hover = 0, lum = 1 }) {
     const ph = (time * .42) % 1;

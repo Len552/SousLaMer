@@ -6,8 +6,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { worldVert, worldFrag, wmOverlayVert, wmOverlayFrag } from './shaders.js?v=29';
-import { LU, Ambient, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, Ticket, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=29';
+import { worldVert, worldFrag, wmOverlayVert, wmOverlayFrag } from './shaders.js?v=30';
+import { LU, Ambient, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, Ticket, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=30';
 
 const C = (h) => new THREE.Color(h);
 // palette imposée et dégradés entre ses couleurs
@@ -664,7 +664,7 @@ export class World {
       this.jelly.update(time, { hover: H, lum: 1 });
       // les filaments s'écartent sous le pointeur, comme les tentacules de l'anémone
       const JU = this.jelly.U, jz = this.jelly.group.position.z, sJ = this.jelly.group.scale.x;
-      let near = 0;
+      let near = 0, ptrW = null;
       if (st.pointer.active) {
         this.ndc.set(st.pointer.x / this.w * 2 - 1, -(st.pointer.y / this.h) * 2 + 1);
         this.ray.setFromCamera(this.ndc, this.camera);
@@ -672,11 +672,12 @@ export class World {
         if (this.ray.ray.intersectPlane(this.jPlane, this.jPt)) {
           const jp = this.jelly.group.position, dx = this.jPt.x - jp.x, dy = this.jPt.y - jp.y;
           near = Math.abs(dx) < 1.5 * sJ && dy < .4 * sJ && dy > -4.4 * sJ ? 1 : 0;
-          if (near) JU.uPtr.value.lerp(this.jPt, JU.uPush.value < .05 ? 1 : 1 - Math.exp(-dt * 10));
+          if (near) { JU.uPtr.value.lerp(this.jPt, JU.uPush.value < .05 ? 1 : 1 - Math.exp(-dt * 6)); ptrW = JU.uPtr.value; }
         }
       }
       this.jPush = lerp(this.jPush, near, 1 - Math.exp(-dt * (near ? 5 : 1.6)));
-      JU.uPush.value = this.jPush; JU.uPushR.value = .6 * sJ;
+      JU.uPush.value = 0;
+      this.jelly.pointer(ptrW, this.jPush, dt);
       // petites méduses bleues qui se promènent en arrière-plan
       for (const e of this.extraJ) {
         const tt = time * .06 + e.ph, G = e.o.group;
@@ -691,7 +692,7 @@ export class World {
     } else if (s.key === 'ticket') {
       // le billet arrive par la droite en ondulant, se fige derrière le titre puis se balance
       const z = -9.6;
-      const kx = port ? .1 : .38, ky = port ? -.66 : .04;
+      const kx = port ? .1 : .38, ky = port ? -.66 : -.24;
       const enter = p < A ? Math.pow(1 - p / A, 1.6) : 0;
       const xx = kx + enter * 1.9;
       const yy = (p > B ? g : 0) * T * 1.05 + drift * T;

@@ -32,7 +32,7 @@ float vnoise3(vec3 p){ vec3 i = floor(p), f = fract(p); vec3 u = f*f*(3.-2.*f);
 // ---------- Houle : somme d'ondes directionnelles à crêtes aiguës + relation de dispersion ----------
 float waves(vec2 p, int oct){
   float h = 0., a = .30, f = .19, ang = .6, w = 0.;
-  for(int i = 0; i < 14; i++){
+  for(int i = 0; i < 12; i++){
     if(i >= oct) break;
     vec2 d = vec2(cos(ang), sin(ang));
     float x = dot(d, p) * f + uTime * sqrt(9.81 * f) * .62 + float(i) * 1.7;
@@ -44,7 +44,7 @@ float waves(vec2 p, int oct){
   return h - w * .38;
 }
 vec3 waterNormal(vec2 p, float dist){
-  int oct = dist < 30. ? 12 : (dist < 90. ? 9 : 6);
+  int oct = dist < 30. ? 10 : (dist < 90. ? 8 : 5);
   float e = .012 + dist * .0018;
   float hx = waves(p + vec2(e, 0.), oct) - waves(p - vec2(e, 0.), oct);
   float hz = waves(p + vec2(0., e), oct) - waves(p - vec2(0., e), oct);
@@ -101,16 +101,16 @@ vec3 renderAbove(vec3 ro, vec3 rd){
   float yTop = .55, yBot = -.45;
   float t0 = (yTop - ro.y) / rd.y, t1 = (yBot - ro.y) / rd.y;
   t0 = max(t0, 0.); t1 = min(t1, 2200.);
-  float t = t0, dt = (t1 - t0) / 56.;
+  float t = t0, dt = (t1 - t0) / 40.;
   float tPrev = t0;
-  for(int i = 0; i < 56; i++){
+  for(int i = 0; i < 40; i++){
     vec3 p = ro + rd * t;
-    int oct = t < 40. ? 8 : 5;
+    int oct = t < 40. ? 7 : 4;
     if(p.y < waves(p.xz, oct)) break;
     tPrev = t; t += dt;
   }
   float a = tPrev, b = t;
-  for(int i = 0; i < 7; i++){
+  for(int i = 0; i < 5; i++){
     float m = .5 * (a + b); vec3 p = ro + rd * m;
     if(p.y < waves(p.xz, 8)) b = m; else a = m;
   }
@@ -213,8 +213,8 @@ vec3 renderUnder(vec3 rd, float lensDepth){
   if(uRays > 0.){
     float acc = 0.;
     float jit = hash12(gl_FragCoord.xy + fract(uTime) * 61.);
-    float stepL = .9 + D * .002;
-    for(int i = 0; i < 26; i++){
+    float stepL = (.9 + D * .002) * 1.3;
+    for(int i = 0; i < 20; i++){
       float s = (float(i) + jit) * stepL;
       vec3 p = rd * s; p.y -= D;
       float k = (-p.y) / uSunDirU.y;      // distance jusqu'à la surface le long du rayon solaire
@@ -222,27 +222,8 @@ vec3 renderUnder(vec3 rd, float lensDepth){
       float sh = shaft(q * .34);
       acc += sh * exp(-s * .06) * exp(-k * .028);
     }
-    acc *= stepL / 26.;
+    acc *= stepL / 1.3 / 20.;
     col += mix(uColTop, vec3(.85, .9, 1.), .45) * acc * uRays * 3.2;
-  }
-
-  // lampe torche diffuse : diffusion dans les particules en suspension
-  if(uTorch > 0.){
-    float acc = 0.;
-    float jit = hash12(gl_FragCoord.yx + fract(uTime * 1.3) * 37.);
-    for(int i = 0; i < 22; i++){
-      float s = (float(i) + jit) * .55;
-      vec3 p = rd * s;
-      vec3 v = p - uTorchO;
-      float d = length(v);
-      float c = dot(v / d, uTorchD);
-      float cone = smoothstep(uTorchCos, mix(uTorchCos, 1., .7), c);
-      float n = vnoise3(p * 1.1 + vec3(0., uTime * .1, uTime * .04)) * .65 + vnoise3(p * 3.7 - vec3(uTime * .05, 0., 0.)) * .35;
-      float dust = .15 + 1.6 * n * n;
-      acc += cone * dust / (1. + d * d * .32);
-    }
-    acc *= .55 / 22.;
-    col += uTorchCol * acc * uTorch * .75;
   }
 
   // retour vers la lumière (écran final)

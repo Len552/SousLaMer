@@ -4,8 +4,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { worldVert, worldFrag } from './shaders.js?v=6';
-import { LU, Clownfish, Anemone, Seahorse, Manta, Jellyfish, TicketRocks, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=6';
+import { worldVert, worldFrag } from './shaders.js?v=7';
+import { LU, Clownfish, Anemone, Seahorse, Manta, Jellyfish, TicketRocks, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=7';
 
 const C = (h) => new THREE.Color(h);
 const P = {
@@ -76,8 +76,17 @@ export const SCREENS = [
 export class World {
   constructor({ canvas, mobile }) {
     this.mobile = mobile;
-    this.dprBase = Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 1.75);
-    this.quality = 1;
+    // Niveaux de qualité : on démarre prudemment, puis on monte si la machine suit
+    this.levels = [
+      { dpr: .5, bgA: .4, bgU: .3, bloom: false },
+      { dpr: .75, bgA: .5, bgU: .32, bloom: true },
+      { dpr: 1, bgA: .6, bgU: .36, bloom: true },
+      { dpr: 1.25, bgA: .75, bgU: .4, bloom: true },
+      { dpr: 1.5, bgA: .9, bgU: .45, bloom: true },
+      { dpr: 1.75, bgA: 1, bgU: .45, bloom: true },
+    ];
+    this.maxLevel = mobile ? 3 : 5;
+    this.level = 2;
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     r.toneMapping = THREE.NeutralToneMapping;
     r.outputColorSpace = THREE.SRGBColorSpace;
@@ -156,10 +165,23 @@ export class World {
     this.resize();
   }
 
+  // compilation des shaders en amont, sans bloquer la page quand le navigateur le permet
+  async precompile() {
+    const r = this.renderer;
+    if (r.compileAsync) { await r.compileAsync(this.bgScene, this.bgCam); await r.compileAsync(this.scene, this.camera); }
+  }
+  setLevel(l) {
+    l = Math.max(0, Math.min(this.maxLevel, l));
+    if (l === this.level) return false;
+    this.level = l; this.resize(); return true;
+  }
   resize() {
     const w = window.innerWidth, h = window.innerHeight;
     this.w = w; this.h = h;
-    const dpr = this.dprBase * this.quality;
+    const L = this.levels[this.level];
+    // pas plus de ~3 millions de pixels rendus, quel que soit l'écran
+    const dpr = Math.max(.4, Math.min(L.dpr, window.devicePixelRatio || 1, Math.sqrt(3.2e6 / (w * h))));
+    this.bloom.enabled = L.bloom;
     this.renderer.setPixelRatio(dpr); this.renderer.setSize(w, h, false);
     this.composer.setPixelRatio(dpr); this.composer.setSize(w, h);
     this.bloom.resolution.set(w / 2, h / 2);
@@ -229,7 +251,10 @@ export class World {
     U.uDepth.value = depth; U.uCamH.value = st.camH; U.uPitch.value = st.pitch;
     const under = st.camH < -0.35;
     U.uUnder.value = under ? 1 : 0;
-    this.setBgScale(st.camH > -0.6 ? (this.mobile ? .7 : 1) : (this.mobile ? .36 : .45));
+    // le raymarching de la mer est limité à ~1 million de pixels
+    const Lq = this.levels[this.level], px = this.w * this.h * this.renderer.getPixelRatio() ** 2;
+    const above = st.camH > -0.6;
+    this.setBgScale(Math.min(above ? Lq.bgA : Lq.bgU, Math.sqrt((above ? 1.1e6 : .45e6) / px)));
     waterAt(depth, this.waterCols);
     U.uSurf.value = 1 - smooth(8, 70, depth);
     U.uRays.value = (1 - smooth(25, 420, depth)) * (0.65 + 0.35 * smooth(0, 15, depth));

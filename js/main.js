@@ -1,4 +1,4 @@
-import { World, SCREENS } from './world.js?v=6';
+import { World, SCREENS } from './world.js?v=7';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -77,7 +77,7 @@ const fixedS = Q.has('s') ? parseFloat(Q.get('s')) : null;
 const fixedT = Q.has('t') ? parseFloat(Q.get('t')) : null;
 if (fixedS != null) requestAnimationFrame(() => scrollTo(0, fixedS * vh));
 let scrollS = (fixedS ?? scrollY / vh) * vh, last = performance.now(), t0 = last;
-const frameTimes = [];
+const frameTimes = []; let calm = 0;
 const screens = new Array(N).fill(0);
 
 function frame(now) {
@@ -120,16 +120,23 @@ function frame(now) {
   gauge.classList.toggle('on', s > 0.8 && s < END - 0.3);
   depthVal.textContent = Math.round(depth).toLocaleString('fr-FR');
 
-  // ---- qualité adaptative ----
-  if (world && !reduced && fixedS == null) {
-    frameTimes.push(dt); if (frameTimes.length > 90) frameTimes.shift();
-    if (frameTimes.length === 90) {
-      const avg = frameTimes.reduce((a, b) => a + b) / 90;
-      if (avg > 1 / 40 && world.quality > 0.5) { world.quality -= 0.15; world.resize(); frameTimes.length = 0; }
+  // ---- qualité adaptative (réaction en quelques images) ----
+  if (world && fixedS == null) {
+    frameTimes.push(dt);
+    if (frameTimes.length >= 12) {
+      const med = [...frameTimes].sort((a, b) => a - b)[frameTimes.length >> 1];
+      if (med > 1 / 30 && world.level > 0) { world.setLevel(world.level - (med > 1 / 12 ? 2 : 1)); frameTimes.length = 0; calm = 0; }
+      else if (med < 1 / 55) { if (++calm > 40 && world.setLevel(world.level + 1)) { frameTimes.length = 0; calm = 0; } }
+      else calm = 0;
+      if (frameTimes.length > 12) frameTimes.shift();
     }
   }
   requestAnimationFrame(frame);
 }
+if (world) {
+  try { await world.precompile(); } catch (e) { console.warn(e); }
+}
 document.body.classList.remove('is-loading');
+last = performance.now();
 requestAnimationFrame(frame);
 window.__ocean = { world, depthAt, END };

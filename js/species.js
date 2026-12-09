@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LIB } from './shaders.js?v=16';
+import { LIB } from './shaders.js?v=18';
 
 // ======================================================================
 //  Espèces modélisées en code : géométries procédurales + shaders sur mesure.
@@ -16,8 +16,8 @@ const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const LU = {
   uTime: { value: 0 }, uCaust: { value: 1 }, uGlow: { value: .5 }, uFogD: { value: .02 }, uAmb: { value: 1 }, uFill: { value: .5 },
   uKeyDir: { value: V3(.22, 1, .3).normalize() }, uKeyCol: { value: new THREE.Color(1, 1, 1) },
-  uAmbTop: { value: new THREE.Color(.3, .4, .8) }, uAmbBot: { value: new THREE.Color(.02, .04, .2) },
-  uFogCol: { value: new THREE.Color(.05, .1, .5) }, uRimCol: { value: new THREE.Color('#86ACFF') },
+  uAmbTop: { value: new THREE.Color('#86ACFF') }, uAmbBot: { value: new THREE.Color('#081675') },
+  uFogCol: { value: new THREE.Color('#081675') }, uRimCol: { value: new THREE.Color('#86ACFF') },
   uPointer: { value: V3(0, 0, -1) },
 };
 
@@ -151,66 +151,64 @@ varying float vPart;
 uniform float uHover;
 float fh(float u){ float base = .072 + .158 * smoothstep(0., .5, u); float t = max(0., (u - .6) / .4); return base * sqrt(max(0., 1. - pow(t, 2.2))); }
 void main(){
+  // poisson de verre : chair bleue translucide, bandes lumineuses, nageoires à liseré lime
   vec3 V = normalize(cameraPosition - vW);
   vec3 N = nrm(vN); if(!gl_FrontFacing) N = -N;
-  vec3 orange = vec3(1., .17, .0), orangeL = vec3(1., .36, .03), black = vec3(.012, .01, .012), white = vec3(.92, .93, .95);
-  vec3 col; float alpha = 1.;
+  float f = 1. - abs(dot(N, V));
+  float hv = 1. + uHover * 1.8;
+  float pulse = .75 + .25 * sin(uTime * 1.3);
+  vec3 body, glow = vec3(0.); float alpha;
 #ifdef FINS
   float s = vUv.x, r = vUv.y;
   float nr = vPart > 2.5 ? 9. : (vPart > 1.5 ? 13. : 11.);
-  float ray = abs(cos(s * 3.14159 * nr));
-  float edge = 1. - .07 * (1. - ray);
+  float ray = pow(abs(cos(s * 3.14159 * nr)), 3.);
+  float edge = 1. - .07 * (1. - abs(cos(s * 3.14159 * nr)));
   float m = smoothstep(edge, edge - .035, r);
-  vec3 a = mix(orangeL, orange, .4);
-  float marg = vPart > 2.5 ? .9 : .74;
-  a = mix(a, black, smoothstep(marg, marg + .05, r));
-  if(vPart > 1.5 && vPart < 2.5) a = mix(a, white * .9, smoothstep(.93, .97, r) * .7);
-  a *= .82 + .3 * smoothstep(.7, 1., ray);
-  float th = vPart > 2.5 ? .55 : .8;
-  col = shade(a, N, V, vW, .45, 1.2, orangeL, .5);
-  col += rimGlow(N, V, uRimCol, 3.) * .25;
-  alpha = m * mix(th, .96, smoothstep(marg - .05, marg + .05, r)) * (.75 + .25 * ray);
+  float marg = vPart > 2.5 ? .82 : .7;
+  float rim = smoothstep(marg, marg + .12, r);
+  body = mix(C_NAVY, C_BLUE, .35);
+  glow = C_MIST * (.06 + ray * .35) * smoothstep(0., .3, r) + mix(C_MIST, C_LIME, .75) * rim * (.5 + .3 * ray);
+  alpha = m * (.18 + .3 * ray + .4 * rim);
   if(alpha < .01) discard;
 #else
   if(vPart > 3.5){
-    // œil : pupille, iris doré cerclé de noir, cornée brillante
+    // œil : anneau lime, pupille profonde, reflet
     float v = vUv.y;
-    vec3 iris = mix(vec3(.9, .45, .05), vec3(1., .75, .2), smoothstep(.86, .8, v));
-    col = mix(black, iris, smoothstep(.93, .915, v));
-    col = mix(col, black, smoothstep(.79, .775, v) * .9);
-    col = mix(col, orange, smoothstep(.72, .68, v));
-    col = shade(col, N, V, vW, .02, .0, vec3(0.), 2.2);
-    col += pow(max(dot(reflect(-V, N), normalize(uKeyDir + vec3(0., 0., .5))), 0.), 300.) * 3.;
+    body = C_INK;
+    glow = C_LIME * smoothstep(.8, .86, v) * smoothstep(.93, .9, v) * 1.2 + C_MIST * pow(f, 2.) * .4;
+    glow += vec3(1.) * pow(max(dot(reflect(-V, N), normalize(uKeyDir + vec3(0., 0., .5))), 0.), 300.) * 2.;
+    alpha = 1.;
   } else {
     float x = vO.x, u = clamp(x + .5, 0., 1.);
     float H = max(fh(u), .02);
     float yn = clamp((vO.y + .012 * sin(3.14159 * u)) / H, -1.2, 1.2);
-    // les trois bandes blanches liserées de noir
+    // les trois bandes, devenues lumineuses, liserées de magenta
     float c1 = .245 + .035 * yn - .035 * yn * yn, w1 = .052;
     float c2 = -.035 + .06 * (1. - yn * yn), w2 = .046;
     float c3 = -.385, w3 = .022;
     float d = min(min(abs(x - c1) - w1, abs(x - c2) - w2), abs(x - c3) - w3);
     d += (n3(vO * 60.) - .5) * .006;
     float fw = fwidth(d) * 1.2;
-    float wht = smoothstep(fw, -fw, d);
-    float blk = smoothstep(.016 + fw, .016 - fw, d) - wht;
-    // écailles
+    float band = smoothstep(fw, -fw, d);
+    float line = smoothstep(.016 + fw, .016 - fw, d) - band;
+    // écailles : réseau fin qui scintille
     vec2 sc = cell2(vec2(vO.x * 52., vO.y * 64. + sign(vO.z) * 3.));
-    float scale = smoothstep(.0, .14, sc.y);
-    vec3 a = mix(orange * .78, orangeL, smoothstep(.8, -.7, yn));
-    a *= .9 + .1 * scale;
-    a = mix(a, white * (.92 + .08 * scale), wht);
-    a = mix(a, black, blk);
-    a = mix(a, a * .55, smoothstep(.93, 1., u) * .5);
-    N = bumpN(N, vW, (1. - scale) * .4 + n3(vO * 140.) * .15, .0035);
-    col = shade(a, N, V, vW, mix(.35, .55, blk), .35, orangeL * .6, .7 + .5 * wht);
-    // fluorescence douce des bandes et liseré bioluminescent
-    col += white * wht * .08 * (.4 + uGlow);
-    col += rimGlow(N, V, uRimCol, 3.5) * .55;
+    float scale = smoothstep(.12, .0, sc.y);
+    float spark = smoothstep(.14, .04, sc.x) * step(.8, h21(floor(vec2(vO.x * 52., vO.y * 64.))));
+    body = mix(C_NAVY, C_BLUE, .25 + smoothstep(.8, -.6, yn) * .5) * (.8 + .2 * n3(vO * 30.));
+    N = bumpN(N, vW, scale * .3, .003);
+    float wave = .5 + .5 * sin(x * 30. - uTime * 2.);
+    glow = mix(C_MIST, vec3(1.), .35) * band * (.8 + .3 * wave);
+    glow += C_MAG * line * .9;
+    glow += C_MIST * scale * .05 + mix(C_MIST, vec3(1.), .4) * spark * .5 * pulse;
+    glow += C_MIST * pow(f, 2.2) * .7;
+    alpha = mix(.82, .95, band) + .05 * f;
   }
 #endif
-  col *= 1. + uHover * .12;
-  gl_FragColor = vec4(fogW(col, vW), alpha);
+  body = fogW(shade(body, N, V, vW, .35, 1.4, C_MIST, .8), vW);
+  vec3 col = body * alpha + glow * hv * pulse;
+  if(any(isnan(col))) col = vec3(0.);
+  gl_FragColor = vec4(max(col, 0.), alpha);
 }`;
 
 export class Clownfish {
@@ -242,7 +240,9 @@ export class Clownfish {
       e.translate(u - .5, fishY(u) + fishH(u) * .34, sd * fishW(u) * .8);
       return setPart(e, 4, { aSide: sd });
     });
-    const bodyMesh = new THREE.Mesh(mergeGeometries([body, ...eyes], false), this.matBody = material({ vs: FISH_VS, fs: FISH_FS, uniforms: this.U = { uFreq: { value: 6 }, uAmp: { value: .02 }, uFlap: { value: 7 }, uTurn: { value: 0 }, uHover: { value: 0 } } }));
+    const pm = { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
+    const bodyMesh = new THREE.Mesh(mergeGeometries([body, ...eyes], false), this.matBody = material({ vs: FISH_VS, fs: FISH_FS, ...pm, uniforms: this.U = { uFreq: { value: 6 }, uAmp: { value: .02 }, uFlap: { value: 7 }, uTurn: { value: 0 }, uHover: { value: 0 } } }));
+    bodyMesh.renderOrder = 3;
     // nageoires (grilles paramétriques s = le long de la base, r = vers le bord)
     const top = (u) => fishY(u) + fishH(u);
     const bot = (u) => fishY(u) - fishH(u);
@@ -281,9 +281,9 @@ export class Clownfish {
       setPart(caudal, 2, { aSide: 0 }),
       ...pects.map((p, i) => setPart(p, 3, { aSide: i ? -1 : 1 })),
     ], false);
-    const finMat = material({ vs: FISH_VS, fs: FISH_FS, uniforms: this.U, transparent: true, side: THREE.DoubleSide, depthWrite: false, defines: { FINS: 1 } });
+    const finMat = material({ vs: FISH_VS, fs: FISH_FS, uniforms: this.U, ...pm, side: THREE.DoubleSide, depthWrite: false, defines: { FINS: 1 } });
     const finMesh = new THREE.Mesh(fins, finMat);
-    finMesh.renderOrder = 2;
+    finMesh.renderOrder = 4;
     bodyMesh.frustumCulled = finMesh.frustumCulled = false;
     g.add(bodyMesh, finMesh);
     this.group = g;
@@ -341,7 +341,7 @@ void main(){
   vec3 V = normalize(cameraPosition - vW);
   vec3 N = nrm(vN);
   // dégradé naturel : base laiteuse, corps rose vif, bulbe magenta à la pointe
-  vec3 base = vec3(.92, .55, .7), mid = vec3(1., .2, .55), tip = vec3(.95, .05, .75);
+  vec3 base = mix(C_MAG, C_MIST, .6), mid = mix(C_MAG, C_MIST, .15), tip = C_MAG;
   vec3 a = mix(base, mid, smoothstep(.05, .55, vT));
   a = mix(a, tip, smoothstep(.7, .95, vT));
   // stries longitudinales, zooxanthelles (points bruns), petites rides
@@ -352,16 +352,16 @@ void main(){
   // chaque tentacule a sa nuance (plus lilas, plus corail)
   float hv = fract(vPh * 7.31);
   a = mix(a, a * vec3(.85, 1.05, 1.15), smoothstep(.6, 1., hv) * .6);
-  a = mix(a, a * vec3(1.05, 1.1, .8), smoothstep(.35, 0., hv) * .5);
-  a = mix(a, vec3(.45, .12, .18), zoo * .35 * (1. - smoothstep(.75, .9, vT)));
+  a = mix(a, mix(a, C_MIST, .3), smoothstep(.35, 0., hv) * .5);
+  a = mix(a, mix(C_NAVY, C_MAG, .35), zoo * .35 * (1. - smoothstep(.75, .9, vT)));
   N = bumpN(N, vW, ring * .3 + stri * .2 + zoo * .25 + n3(vO * 400.) * .15, .003);
   // occlusion : le cœur du buisson et le pied des tentacules reçoivent peu de lumière
   float ao = mix(.22, 1., smoothstep(0., .6, vT)) * mix(.55, 1., vAO);
-  vec3 col = shade(a * .85, N, V, vW, .42, 2.1, vec3(1., .4, .6), .5) * ao;
+  vec3 col = shade(a * .85, N, V, vW, .42, 2.1, mix(C_MAG, C_MIST, .3), .5) * ao;
   // la pointe s'illumine doucement
   float glow = smoothstep(.85, .98, vT) * (.55 + .45 * sin(uTime * 1.6 + vPh * 5.));
   col += tip * glow * (.35 + 1.4 * uGlow);
-  col += rimGlow(N, V, vec3(1., .35, .85), 2.5) * .35 * ao;
+  col += rimGlow(N, V, C_MAG, 2.5) * .35 * ao;
   gl_FragColor = vec4(fogW(col, vW), 1.);
 }`;
 const CORE_FS = /* glsl */`
@@ -370,9 +370,9 @@ void main(){
   vec3 V = normalize(cameraPosition - vW);
   vec3 N = nrm(vN);
   float v = n3(vO * 22.);
-  vec3 c = mix(vec3(.22, .04, .2), vec3(.42, .1, .34), v) * (.55 + .45 * smoothstep(-.3, .3, vO.y));
+  vec3 c = mix(mix(C_INK, C_MAG, .2), mix(C_NAVY, C_MAG, .4), v) * (.55 + .45 * smoothstep(-.3, .3, vO.y));
   N = bumpN(N, vW, v * .5, .003);
-  vec3 col = shade(c, N, V, vW, .5, .8, vec3(1., .3, .6), .3) * .55;
+  vec3 col = shade(c, N, V, vW, .5, .8, C_MAG, .3) * .55;
   gl_FragColor = vec4(fogW(col, vW), 1.);
 }`;
 const PLAIN_VS = /* glsl */`
@@ -455,7 +455,7 @@ export class Bubbles {
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('aSize', new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('aAlpha', new THREE.BufferAttribute(this.alpha, 1).setUsage(THREE.DynamicDrawUsage));
-    this.U = { uScale: { value: 500 }, uTint: { value: new THREE.Color(.8, .88, 1) }, uFogCol: LU.uFogCol, uOff: { value: new THREE.Vector3() } };
+    this.U = { uScale: { value: 500 }, uTint: { value: new THREE.Color('#86ACFF') }, uFogCol: LU.uFogCol, uOff: { value: new THREE.Vector3() } };
     const m = new THREE.ShaderMaterial({
       uniforms: this.U, transparent: true, depthWrite: false,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
@@ -552,21 +552,18 @@ void main(){
 const CHROMIS_FS = /* glsl */`
 varying float vPart;
 void main(){
+  // petits poissons de verre : corps bleu translucide, liseré lumineux, nageoires lime
   vec3 V = normalize(cameraPosition - vW);
   vec3 N = nrm(vN); if(!gl_FrontFacing) N = -N;
-  float nv = max(dot(N, V), 0.);
-  // vert-bleu irisé sur le dos, ventre argenté, nageoires translucides
+  float f = 1. - abs(dot(N, V));
   float yn = clamp(vO.y / .12, -1., 1.);
-  vec3 back = vec3(.25, .85, .78), belly = vec3(.85, .92, .95);
-  vec3 a = mix(belly, back, smoothstep(-.6, .5, yn));
-  vec3 iri = .5 + .5 * cos(6.2832 * (nv * 1.2 + vec3(0., .33, .67)));
-  a = mix(a, a * (.7 + .6 * iri), .35);
-  if(vPart > .5) a = mix(back, vec3(.8, 1., .95), .4) * .8;
-  // œil
+  vec3 body = mix(C_NAVY, C_BLUE, smoothstep(-.6, .6, yn) * .6);
+  vec3 col = shade(body, N, V, vW, .3, 1.2, C_MIST, 1.) * .6;
+  col += C_MIST * pow(f, 2.) * .9;
+  col += C_MIST * smoothstep(.03, .0, abs(vO.y - .01)) * .5;
+  if(vPart > .5) col = C_MIST * .25 + C_LIME * smoothstep(.0, .5, f) * .4;
   float eye = smoothstep(.022, .016, length(vO.xy - vec2(.33, .025)));
-  a = mix(a, vec3(.02), eye);
-  vec3 col = shade(a, N, V, vW, .25, vPart > .5 ? 1.4 : .3, back, 1.4);
-  col += rimGlow(N, V, uRimCol, 3.) * .3;
+  col = mix(col, C_LIME * .8, eye);
   gl_FragColor = vec4(fogW(col, vW), 1.);
 }`;
 export class ReefFish {
@@ -747,8 +744,8 @@ export class Seahorse {
     const geo = mergeGeometries([tube, eye, eye2, crown], false);
     // couleurs de la méduse ; la variante inverse les rôles (corps magenta, taches cyan)
     const pal = variant
-      ? [new THREE.Color(.85, .2, 1.), new THREE.Color(.3, .7, 1.), new THREE.Color(.7, 1., 0.)]
-      : [new THREE.Color(.35, .62, 1.), new THREE.Color(1., 0., .96), new THREE.Color(.7, 1., 0.)];
+      ? [new THREE.Color('#FF00F6'), new THREE.Color('#86ACFF'), new THREE.Color('#B2FF00')]
+      : [new THREE.Color('#86ACFF'), new THREE.Color('#FF00F6'), new THREE.Color('#B2FF00')];
     this.U = { uFlut: { value: variant ? 30 : 24 }, uBreath: { value: 0 }, uHover: { value: 0 }, uSeed: { value: seed }, uLum: { value: 1 },
       uC1: { value: pal[0] }, uC2: { value: pal[1] }, uC3: { value: pal[2] } };
     const add = { blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide };
@@ -818,10 +815,10 @@ void main(){
     body = vec3(.01); glow = uC3 * pow(f, 1.5) * 1.2; alpha = 1.;
   } else if(vPart > 1.5){
     // queue : filament lumineux
-    body = vec3(.02, .04, .1); glow = uC1 * (.35 + .5 * pow(f, 1.5));
+    body = mix(C_INK, C_NAVY, .5); glow = uC1 * (.35 + .5 * pow(f, 1.5));
   } else if(vPart > .5){
     // nageoires céphaliques : bords néon, pointes lime
-    body = vec3(.03, .05, .14) * (.8 + .4 * skin);
+    body = mix(C_INK, C_NAVY, .7) * (.8 + .4 * skin);
     glow = uC1 * pow(f, 2.) * .8 + uC3 * smoothstep(.37, .41, z) * .6;
   } else {
     float zl = .34 - .62 * pow(ax, 1.6), zt = -.36 + .3 * ax - .22 * x * x;
@@ -836,13 +833,13 @@ void main(){
     float gr = smoothstep(.16, .04, cg.x) * step(.7, h21(floor(vO.xz * 90. + 7.)));
     if(vSideY > 0.){
       // dos : bleu nuit, taches d'épaules en chevron devenues lumineuses
-      body = vec3(.015, .03, .09) * (.8 + .5 * skin);
+      body = mix(C_INK, C_NAVY, .45) * (.8 + .5 * skin);
       float sh = smoothstep(.02, -.04, abs(ax - .34 + (z - .12) * .9) - .13 + (z - .12) * .25) * smoothstep(-.05, .05, z) * smoothstep(.36, .22, z) * smoothstep(.12, .22, ax);
       sh *= smoothstep(.35, .6, fbm3(vO * 9.)) * .6 + .55;
       glow += uC1 * clamp(sh, 0., 1.) * .45 * (.6 + .4 * wave);
     } else {
       // ventre : nacre bleutée translucide, taches uniques magenta, fentes branchiales cyan
-      body = vec3(.1, .14, .32) * (.85 + .3 * skin) * (1. - .45 * smoothstep(.2, .9, ax));
+      body = mix(C_NAVY, C_MIST, .25) * (.85 + .3 * skin) * (1. - .45 * smoothstep(.2, .9, ax));
       vec2 sc = cell2(vO.xz * 34. + 2.);
       float sp = smoothstep(.2, .1, sc.x) * step(.55, h21(floor(vO.xz * 34. + 2.))) * smoothstep(.3, .12, ax) * smoothstep(-.32, -.12, z) * smoothstep(.16, .02, z);
       glow += uC2 * sp * (.6 + .9 * wave);
@@ -896,7 +893,7 @@ export class Manta {
     const eyes = [1, -1].map(sd => { const e = new THREE.SphereGeometry(.016, 14, 10); e.translate(sd * .185, .02, .22); return setPart(e, 3, { aSideY: 1 }); });
     const geo = mergeGeometries([top, bot, ...cephs, tail, ...eyes], false);
     this.U = { uFlap: { value: 0 }, uAmpW: { value: .2 }, uHover: { value: 0 }, uLum: { value: 1 },
-      uC1: { value: new THREE.Color(.35, .62, 1.) }, uC2: { value: new THREE.Color(1., 0., .96) }, uC3: { value: new THREE.Color(.7, 1., 0.) } };
+      uC1: { value: new THREE.Color('#86ACFF') }, uC2: { value: new THREE.Color('#FF00F6') }, uC3: { value: new THREE.Color('#B2FF00') } };
     // légèrement translucide, toujours dessinée après le texte : elle reste entièrement au premier plan
     const m = new THREE.Mesh(geo, material({ vs: MANTA_VS, fs: MANTA_FS, uniforms: this.U, side: THREE.DoubleSide,
       transparent: true, depthWrite: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }));
@@ -953,7 +950,7 @@ void main(){
   vec3 V = normalize(cameraPosition - vW);
   vec3 N = nrm(vN);
   float f = 1. - abs(dot(N, V));
-  vec3 cyan = vec3(.35, .62, 1.), mag = vec3(1., .0, .96), lime = vec3(.7, 1., .0);
+  vec3 cyan = C_MIST, mag = C_MAG, lime = C_LIME;
   vec3 col = vec3(0.);
   // voile gélatineux : bord brillant (fresnel), cœur presque invisible
   col += cyan * (pow(f, 2.6) * .55 + .01);
@@ -1008,7 +1005,7 @@ const ARM_FS = /* glsl */`
 varying float vT, vE;
 uniform float uHover, uLum;
 void main(){
-  vec3 mag = vec3(1., .05, .9), cyan = vec3(.35, .62, 1.);
+  vec3 mag = C_MAG, cyan = C_MIST;
   float edge = pow(abs(vE), 3.);
   float fr = .5 + .5 * sin(vT * 70. + vE * 3.);
   vec3 col = mix(cyan * .25, mag * .9, edge) * (1. - vT * .75);
@@ -1039,7 +1036,7 @@ const TENTJ_FS = /* glsl */`
 varying float vT;
 uniform float uLum;
 void main(){
-  vec3 c = mix(vec3(.5, .75, 1.), vec3(1., .1, .9), smoothstep(.2, 1., vT));
+  vec3 c = mix(C_MIST, C_MAG, smoothstep(.2, 1., vT));
   float beads = .6 + .4 * sin(vT * 120. - uTime * 3.);
   gl_FragColor = vec4(c * (1. - vT) * .55 * beads * uLum, 1.);
 }`;
@@ -1092,29 +1089,42 @@ void main(){
   gl_Position = projectionMatrix * viewMatrix * w;
 }`;
 const ROCK_FS = /* glsl */`
-uniform vec3 uTkPos, uTkCol; uniform float uTkI, uSeed;
+uniform vec3 uTkPos, uTkCol; uniform float uTkI, uSeed, uHover;
+float ridged(vec3 p){ return 1. - abs(n3(p) * 2. - 1.); }
 void main(){
   vec3 V = normalize(cameraPosition - vW);
   vec3 N = nrm(vN);
   vec3 q = vO * 3. + uSeed;
-  float h = fbm3(q * 2.) * .7 + n3(q * 9.) * .25 + n3(q * 31.) * .12;
-  float pits = smoothstep(.62, .7, n3(q * 6. + 3.));
-  h -= pits * .3;
-  N = bumpN(N, vW, h, .012);
-  vec3 a = mix(vec3(.07, .075, .09), vec3(.2, .21, .24), fbm3(q * .8));
-  a *= .8 + .4 * n3(q * 31.);
-  a = mix(a, vec3(.02, .022, .03), pits * .6);
-  vec3 col = shade(a, N, V, vW, .9, .0, vec3(0.), .12);
+  // roche volcanique : strates déformées, grain minéral, fissures, alvéoles
+  float warp = fbm3(q * .7) * 1.6;
+  float strata = .5 + .5 * sin((vO.y * 9. + warp) * 3.14159);
+  float crack = pow(ridged(q * 2.2 + warp * .4), 9.);
+  float crack2 = pow(ridged(q * 5.3 + 4.), 14.) * .6;
+  float pits = smoothstep(.64, .72, n3(q * 7. + 3.));
+  float grain = n3(q * 48.);
+  float h = fbm3(q * 2.) * .55 + strata * .12 + grain * .1 - (crack + crack2) * .35 - pits * .25;
+  N = bumpN(N, vW, h, .01);
+  vec3 a = mix(C_INK, C_NAVY, .35 + .5 * fbm3(q * .8));
+  a = mix(a, mix(C_NAVY, C_MIST, .25), strata * .25);
+  a *= .75 + .5 * grain;
+  a = mix(a, C_INK, clamp(crack + crack2 + pits * .7, 0., 1.));
+  // cristaux de quartz qui accrochent la lumière
+  float quartz = step(.92, n3(q * 30. + 7.));
+  vec3 col = shade(a, N, V, vW, .8 - quartz * .6, .0, vec3(0.), .15 + quartz * 1.5);
   // lumière du billet sur la pierre
   vec3 L = uTkPos - vW; float d = length(L); L /= d;
-  col += a * uTkCol * uTkI * max(dot(N, L) * .7 + .3, 0.) / (1. + d * d * 2.5) * 5.;
-  // points bioluminescents incrustés
+  col += (a + C_MIST * .02) * uTkCol * uTkI * max(dot(N, L) * .7 + .3, 0.) / (1. + d * d * 2.5) * 6.;
+  // colonies bioluminescentes nichées dans les fissures
+  float lichen = smoothstep(.55, .75, fbm3(q * 1.6 + 9.)) * (crack * 1.4 + crack2);
+  float tw = .6 + .4 * sin(uTime * 1.3 + fbm3(q * 3.) * 12.);
+  col += mix(C_MIST, C_LIME, smoothstep(.4, .7, n3(q * 2. + 1.))) * lichen * tw * 1.4 * (.4 + uGlow) * (1. + uHover * .8);
+  // points lumineux incrustés
   vec3 cp = floor(vO * 26. + uSeed);
   float st = h31(cp);
   float dot_ = smoothstep(.2, .0, length(fract(vO * 26. + uSeed) - .5)) * step(.965, st);
-  float tw = .5 + .5 * sin(uTime * (1. + st * 2.) + st * 50.);
-  col += mix(vec3(.4, 1., 0.), vec3(.35, .6, 1.), step(.985, st)) * dot_ * tw * 2.2 * (.4 + uGlow);
-  col += rimGlow(N, V, uRimCol, 4.) * .08;
+  float tw2 = .5 + .5 * sin(uTime * (1. + st * 2.) + st * 50.);
+  col += mix(C_LIME, C_MAG, step(.985, st)) * dot_ * tw2 * 2. * (.4 + uGlow);
+  col += rimGlow(N, V, uRimCol, 3.5) * .15;
   gl_FragColor = vec4(fogW(col, vW), 1.);
 }`;
 const TICKET_VS = /* glsl */`
@@ -1138,8 +1148,8 @@ void main(){
   vec3 col = shade(a * .7, N, V, vW, .3, .2, a, 1.2);
   // reflet holographique selon l'angle de vue
   float ang = dot(N, V) * 6. + vUv.x * 4. - vUv.y * 2. + uTime * .2;
-  vec3 holo = .5 + .5 * cos(ang + vec3(0., 2.1, 4.2));
-  col += holo * vec3(.4, .6, 1.) * .18 * pow(1. - abs(dot(N, V)), 1.5);
+  vec3 holo = mix(mix(C_MIST, C_MAG, .5 + .5 * cos(ang)), C_LIME, smoothstep(.7, 1., .5 + .5 * cos(ang * .7 + 2.)));
+  col += holo * .2 * pow(1. - abs(dot(N, V)), 1.5);
   // le billet émet sa propre lueur (encre phosphorescente)
   col += a * (.32 + uHover * .5) * uTkI;
   gl_FragColor = vec4(col, 1.);
@@ -1202,44 +1212,181 @@ function rockGeo(seed, scale, flat) {
 export class TicketRocks {
   constructor({ detail = 1 } = {}) {
     const g = new THREE.Group();
-    this.tkU = { uTkPos: { value: V3() }, uTkCol: { value: new THREE.Color('#86ACFF').lerp(new THREE.Color('#ffffff'), .35) }, uTkI: { value: 1 } };
+    this.tkU = { uTkPos: { value: V3() }, uTkCol: { value: new THREE.Color('#86ACFF') }, uTkI: { value: 1 }, uHover: { value: 0 } };
     const rockMat = (seed) => material({ vs: ROCK_VS, fs: ROCK_FS, uniforms: { ...this.tkU, uSeed: { value: seed } } });
+    // deux blocs posés l'un sur l'autre ; le billet est pincé par un coin dans la jointure
     this.rockTop = new THREE.Mesh(rockGeo(1.7, [1.25, .62, .95], .55), rockMat(1.7));
     this.rockBot = new THREE.Mesh(rockGeo(5.3, [1.05, .5, .8], 1), rockMat(5.3));
-    this.rockTop.position.set(0, .42, 0);
-    this.rockBot.position.set(.25, -.42, -.1);
+    this.topBase = V3(0, .42, 0); this.botBase = V3(.25, -.42, -.1);
+    this.rockTop.position.copy(this.topBase); this.rockBot.position.copy(this.botBase);
+    this.rockTop.rotation.set(.04, .12, .04); this.rockBot.rotation.set(-.04, -.3, .05);
     this.pebbles = [];
     for (let i = 0; i < 3; i++) {
       const m = new THREE.Mesh(rockGeo(9 + i * 3, [.16, .13, .15], 1), rockMat(9 + i));
       this.pebbles.push(m); g.add(m);
     }
     this.U = { uMap: { value: ticketTexture() }, uHover: { value: 0 }, uCurl: { value: 1 }, uTkI: this.tkU.uTkI };
-    const tg = new THREE.PlaneGeometry(1.92, .72, 32, 4);
+    // billet : pivot sur son coin supérieur gauche
+    const tg = new THREE.PlaneGeometry(1.6, .6, 32, 4); tg.translate(.8, -.3, 0);
     this.ticket = new THREE.Mesh(tg, material({ vs: TICKET_VS, fs: TICKET_FS, uniforms: this.U, side: THREE.DoubleSide }));
-    this.ticketBase = { pos: V3(.32, .07, .86), rot: new THREE.Euler(-.5, .3, -.1) };
-    this.ticket.position.copy(this.ticketBase.pos); this.ticket.rotation.copy(this.ticketBase.rot);
     g.add(this.rockTop, this.rockBot, this.ticket);
     for (const o of g.children) o.frustumCulled = false;
+    // point de pincement : la jointure des deux blocs, sur leur face avant
+    g.updateMatrixWorld(true);
+    const rc = new THREE.Raycaster(), hits = [];
+    let pin = V3(.05, .06, .7);
+    for (let y = -.1; y <= .25; y += .01) {
+      rc.set(V3(-.6, y, 5), V3(0, 0, -1));
+      const hT = rc.intersectObject(this.rockTop)[0], hB = rc.intersectObject(this.rockBot)[0];
+      const zT = hT ? hT.point.z : -9, zB = hB ? hB.point.z : -9;
+      hits.push([y, Math.max(zT, zB), Math.min(zT, zB)]);
+    }
+    // le creux le plus profond entre les deux blocs
+    let best = null; for (const h of hits) if (h[2] > -8 && (!best || h[1] < best[1])) best = h;
+    if (best) pin = V3(-.6, best[0], best[1] - .08);
+    this.pin = pin;
+    this.ticketRot = new THREE.Euler(-1.1, -.55, -.08, 'YXZ');
+    this.ticket.position.copy(pin); this.ticket.rotation.copy(this.ticketRot);
     this.group = g;
     this.lift = 0;
   }
   update(time, { hover = 0, dt = .016 }) {
-    this.lift = lerp(this.lift, hover, 1 - Math.exp(-dt * 5));
+    this.lift = lerp(this.lift, hover, 1 - Math.exp(-dt * 4));
     const L = this.lift;
-    this.rockTop.position.set(-.05 * L, .42 + .22 * L + Math.sin(time * .8) * .01, 0);
-    this.rockTop.rotation.set(.05 + Math.sin(time * .5) * .015, .12, -.2 * L + .04);
-    this.rockBot.rotation.set(-.04, -.3 + Math.sin(time * .4) * .02, .05);
-    this.ticket.position.set(this.ticketBase.pos.x + .2 * L, this.ticketBase.pos.y + .12 * L, this.ticketBase.pos.z + .1 * L);
-    this.ticket.rotation.set(this.ticketBase.rot.x + .35 * L, this.ticketBase.rot.y, this.ticketBase.rot.z + .1 * L);
-    this.U.uHover.value = L;
+    // au survol, les blocs s'écartent et relâchent le billet
+    this.rockTop.position.set(this.topBase.x - .08 * L, this.topBase.y + .3 * L + Math.sin(time * .8) * .008, this.topBase.z - .05 * L);
+    this.rockTop.rotation.set(.04 + Math.sin(time * .5) * .012 - .08 * L, .12, .04 + .12 * L);
+    this.rockBot.position.set(this.botBase.x + .1 * L, this.botBase.y - .22 * L, this.botBase.z);
+    this.rockBot.rotation.set(-.04 - .05 * L, -.3 + Math.sin(time * .4) * .02, .05 - .1 * L);
+    const sw = Math.sin(time * 1.1) * .03 * (1 + L * 2);
+    this.ticket.position.set(this.pin.x + .05 * L, this.pin.y - .03 * L, this.pin.z + .1 * L);
+    this.ticket.rotation.set(this.ticketRot.x + .25 * L, this.ticketRot.y + .1 * L, this.ticketRot.z + sw - .1 * L, 'YXZ');
+    this.U.uHover.value = L; this.tkU.uHover.value = L;
     this.tkU.uTkI.value = .8 + L * .9 + Math.sin(time * 2) * .05;
     this.ticket.updateMatrixWorld();
-    this.tkU.uTkPos.value.set(0, 0, .05).applyMatrix4(this.ticket.matrixWorld);
+    this.tkU.uTkPos.value.set(.8, -.3, .05).applyMatrix4(this.ticket.matrixWorld);
     this.pebbles.forEach((p, i) => {
       const a = time * (.12 + i * .03) + i * 2.1;
       p.position.set(Math.cos(a) * (1.5 + i * .2), -.1 + Math.sin(a * 1.3 + i) * .35, Math.sin(a) * (.9 + i * .2));
       p.rotation.set(a * .7, a * 1.1, a * .3);
     });
+  }
+}
+
+// ======================================================================
+//  ÉLÉMENTS SECONDAIRES : vie bioluminescente floue (arrière-plan ou bords)
+//  un simple plan par élément, dessiné en 2D dans le shader (très léger)
+// ======================================================================
+const AMB_VS = /* glsl */`
+varying vec2 vQ; varying float vFog;
+uniform float uFogD;
+void main(){
+  vQ = uv * 2. - 1.;
+  vec4 w = modelMatrix * vec4(position, 1.);
+  vFog = exp(-length(w.xyz - cameraPosition) * uFogD * .55);
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+const AMB_FS = /* glsl */`
+uniform float uTime, uKind, uBlur, uSeed, uAlpha, uGlow;
+uniform vec3 uCol1, uCol2;
+varying vec2 vQ; varying float vFog;
+float hh(float n){ return fract(sin(n * 127.1 + uSeed * 31.7) * 43758.5453); }
+vec2 cel(vec2 p){
+  vec2 i = floor(p), f = fract(p); float d1 = 8.; vec2 id = vec2(0.);
+  for(int y = -1; y <= 1; y++) for(int x = -1; x <= 1; x++){
+    vec2 g = vec2(x, y); vec2 c = i + g;
+    vec2 o = vec2(fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5), fract(sin(dot(c, vec2(269.5, 183.3))) * 43758.5));
+    o = .5 + .38 * sin(uTime * .3 + 6.2831 * o);
+    float d = length(g + o - f); if(d < d1){ d1 = d; id = c; }
+  }
+  return vec2(d1, fract(sin(dot(id, vec2(41.3, 289.1))) * 43758.5));
+}
+// trait doux : la largeur grandit avec le flou
+float soft(float d, float w){ float b = w * (1. + uBlur * 2.5); return exp(-d * d / (b * b)); }
+void main(){
+  vec2 q = vQ; float t = uTime;
+  vec3 col = vec3(0.);
+  float edge = uKind > 3.5 ? smoothstep(1., .45, length(q)) : smoothstep(1., .82, max(abs(q.x), abs(q.y)));
+  if(uKind < .5){
+    // anémone tubulaire : tentacules lumineux en éventail, cœur rose
+    vec2 o = vec2(0., -.78); vec2 d = q - o; float r = length(d); float ang = atan(d.x, d.y);
+    for(int k = 0; k < 26; k++){
+      float fk = float(k);
+      float b = (hh(fk) - .5) * 2.7;
+      float L = .75 + .35 * hh(fk + 9.);
+      float a = b + sign(b) * .5 * r * r + sin(t * .7 + fk) * .06 * r;
+      float dd = abs(ang - a) * r;
+      float along = smoothstep(L, L * .7, r) * smoothstep(.02, .12, r);
+      col += mix(uCol1, uCol2, smoothstep(.0, .5, r) ) * soft(dd, .006) * along * (.35 + .65 * (1. - r / L));
+      col += uCol1 * soft(length(q - o - vec2(sin(a), cos(a)) * L * .92), .012) * .5;
+    }
+    col *= .55;
+    col += mix(uCol2, vec3(1.), .5) * exp(-r * r / (.02 + uBlur * .03)) * 1.2;
+  } else if(uKind < 1.5){
+    // petite méduse à longs filaments (essaim)
+    vec2 c = vec2(sin(t * .4 + uSeed) * .04, .5);
+    vec2 d = (q - c) / vec2(.32, .26);
+    float dome = length(vec2(d.x, max(d.y, 0.)));
+    float cutb = smoothstep(-.3, .05, d.y);
+    float bell = soft(dome - 1., .03) * cutb + smoothstep(1., .3, dome) * cutb * .25;
+    col += uCol1 * bell;
+    for(int k = 0; k < 9; k++){
+      float fk = float(k);
+      float x0 = c.x + (fk / 8. - .5) * .5;
+      float y = q.y;
+      float xc = x0 + sin(y * 3. + t * 1.1 + fk) * .04 * (c.y - y) + (c.y - y) * (fk / 8. - .5) * .15;
+      float on = step(y, c.y - .02) * smoothstep(-1., -.2, y);
+      col += uCol2 * soft(q.x - xc, .0035) * on * .45;
+    }
+  } else if(uKind < 2.5){
+    // méduse lune vue de biais : disque, canaux radiaires, quatre anneaux
+    vec2 d = q / vec2(.85, .5); d = vec2(d.x * cos(.3) - d.y * sin(.3), d.x * sin(.3) + d.y * cos(.3));
+    float r = length(d); float a = atan(d.y, d.x);
+    float pulse = 1. + .05 * sin(t * 1.4 + uSeed);
+    r /= pulse;
+    float rim = soft(r - 1., .04) * .8;
+    float body = smoothstep(1., .2, r) * .22;
+    float canals = soft(abs(fract(a * 64. / 6.2831) - .5) * r, .01) * smoothstep(1., .5, r) * smoothstep(.15, .4, r) * .5;
+    vec2 g = vec2(cos(a), sin(a)); float ga = fract(a * 4. / 6.2831) - .5;
+    float gon = soft(length(vec2(ga * 1.4, r - .35)) - .16, .03) * .45;
+    col += uCol1 * (rim + body + canals) + uCol2 * gon;
+  } else if(uKind < 3.5){
+    // méduse tachetée : dôme lumineux semé de points
+    vec2 c = vec2(0., .2);
+    vec2 d = (q - c) / vec2(.7, .6);
+    float r = length(d);
+    float cut = smoothstep(-.45, -.15, d.y);
+    float dome = smoothstep(1. + uBlur * .2, .85 - uBlur * .2, r) * cut;
+    vec2 cc = cel(d * 9.);
+    float spots = smoothstep(.22 + uBlur * .1, .05, cc.x) * step(.35, cc.y);
+    col += uCol1 * dome * (.35 + .4 * (1. - r)) + mix(uCol2, vec3(1.), .4) * spots * dome * .8;
+    col += uCol1 * soft(r - 1., .03) * cut * .6;
+    // bras oraux sous l'ombrelle
+    float arms = smoothstep(.4, .0, abs(q.x + sin(q.y * 6. + t) * .05)) * smoothstep(-.9, -.35, q.y) * step(q.y, c.y - .15);
+    col += uCol2 * arms * .45 * (.6 + .4 * cel(q * 14.).y);
+  } else {
+    // nuage de plancton : gouttes translucides cyan, violettes, vertes
+    vec2 p = q * 9. + vec2(t * .05, -t * .03);
+    vec2 cc = cel(p);
+    float dens = smoothstep(.0, .8, 1. - length(q * vec2(.9, 1.1) + vec2(.2, -.1)) + .3 * sin(q.x * 3. + q.y * 2.));
+    float sz = .12 + .16 * fract(cc.y * 7.);
+    float on = step(1. - dens, cc.y);
+    float blob = smoothstep(sz + .05 + uBlur * .12, sz * .3, cc.x) * on;
+    float core = smoothstep(sz, 0., cc.x) * on;
+    vec3 tint = cc.y < .45 ? uCol1 : (cc.y < .75 ? mix(uCol1, uCol2, .55) : mix(uCol1, vec3(.445, 1., 0.), .6));
+    col += tint * (blob * .35 + core * .25);
+  }
+  col *= edge * uAlpha * vFog * (.6 + .4 * uGlow);
+  gl_FragColor = vec4(max(col, 0.), 1.);
+}`;
+export class Ambient {
+  constructor({ kind = 0, col1 = '#86ACFF', col2 = '#FF00F6', blur = .5, alpha = 1, seed = 0, aspect = 1 } = {}) {
+    this.U = { uTime: LU.uTime, uGlow: LU.uGlow, uFogD: LU.uFogD, uKind: { value: kind }, uBlur: { value: blur }, uSeed: { value: seed }, uAlpha: { value: alpha },
+      uCol1: { value: new THREE.Color(col1) }, uCol2: { value: new THREE.Color(col2) } };
+    const geo = new THREE.PlaneGeometry(aspect, 1);
+    this.mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: this.U, vertexShader: AMB_VS, fragmentShader: AMB_FS,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    this.mesh.frustumCulled = false;
   }
 }
 
@@ -1257,7 +1404,7 @@ export class Snow {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('rnd', new THREE.BufferAttribute(rnd, 1));
-    this.U = { uTime: LU.uTime, uRise: { value: 0 }, uPR: { value: 1 }, uTanF: { value: .466 }, uAsp: { value: 1.6 }, uCol: { value: new THREE.Color('#c9d6fc') }, uBright: { value: 1 }, uGlow: LU.uGlow, uFogCol: LU.uFogCol };
+    this.U = { uTime: LU.uTime, uRise: { value: 0 }, uPR: { value: 1 }, uTanF: { value: .466 }, uAsp: { value: 1.6 }, uCol: { value: new THREE.Color('#86ACFF') }, uBright: { value: 1 }, uGlow: LU.uGlow, uFogCol: LU.uFogCol };
     const m = new THREE.ShaderMaterial({
       uniforms: this.U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       vertexShader: /* glsl */`
@@ -1284,7 +1431,7 @@ export class Snow {
         void main(){
           vec2 d = gl_PointCoord - .5; float r = length(d);
           float a = mix(exp(-r * r * 22.), smoothstep(.5, .38, r) * .1, vBok);
-          vec3 c = mix(uCol, vec3(.7, 1., .1), step(.95, vR) * uGlow * .8 * (1. - vBok));
+          vec3 c = mix(uCol, vec3(.445, 1., 0.), step(.95, vR) * uGlow * .8 * (1. - vBok));
           gl_FragColor = vec4(c * vB * a * uBright, 1.);
         }`,
     });

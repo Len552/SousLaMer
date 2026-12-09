@@ -4,13 +4,16 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { worldVert, worldFrag } from './shaders.js?v=16';
-import { LU, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, TicketRocks, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=16';
+import { worldVert, worldFrag } from './shaders.js?v=18';
+import { LU, Ambient, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, TicketRocks, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=18';
 
 const C = (h) => new THREE.Color(h);
+// palette imposée et dégradés entre ses couleurs
+const INK = C('#010310'), NAVY = C('#081675'), BLUE = C('#0021FF'), MIST = C('#86ACFF');
+const mixC = (a, b, t) => a.clone().lerp(b, t);
 const P = {
-  abyss: C('#01030f'), night: C('#030724'), navy: C('#081158'), deep: C('#0b1670'), marine: C('#0a1bb3'),
-  electric: C('#0920f5'), blue: C('#172ef5'), azure: C('#445ef6'), sky: C('#6782f7'), glow: C('#8eabf9'), white: C('#ffffff'),
+  abyss: INK.clone(), night: mixC(INK, NAVY, .45), navy: NAVY.clone(), deep: mixC(NAVY, BLUE, .12), marine: mixC(NAVY, BLUE, .6),
+  electric: BLUE.clone(), blue: mixC(BLUE, MIST, .08), azure: mixC(BLUE, MIST, .35), sky: mixC(BLUE, MIST, .55), glow: MIST.clone(), white: C('#ffffff'),
 };
 // Couleur de l'eau selon la profondeur (reprise de la première version)
 const WATER = [
@@ -29,6 +32,37 @@ function waterAt(d, out) {
   for (let k = 0; k < 3; k++) out[k].copy(a[k + 1]).lerp(b[k + 1], t);
   return out;
 }
+
+// éléments secondaires bioluminescents par écran : sur les bords (gros, flous, rapides)
+// ou en arrière-plan (petits, flous, lents). kind : 0 anémone tubulaire, 1 méduse filamenteuse,
+// 2 méduse lune, 3 méduse tachetée, 4 nuage de plancton
+const AMB = {
+  clown: [
+    { kind: 0, nx: -.9, ny: -.62, z: -3.2, size: 2.6, sp: 1.4, blur: .9, a: .8, seed: 1 },
+    { kind: 4, nx: -.45, ny: .62, z: -17, size: 12, sp: .8, blur: .8, a: .22, seed: 2, asp: 1.5 },
+  ],
+  horse: [
+    { kind: 1, nx: .32, ny: .58, z: -15, size: 2.4, sp: .85, blur: .7, a: .8, seed: 3, c2: '#86ACFF' },
+    { kind: 1, nx: .6, ny: .82, z: -19, size: 2.2, sp: .8, blur: .8, a: .45, seed: 4, c2: '#86ACFF' },
+    { kind: 1, nx: .92, ny: .3, z: -14, size: 2.6, sp: .85, blur: .7, a: .5, seed: 5, c2: '#86ACFF' },
+    { kind: 2, nx: 1.02, ny: -.8, z: -3.4, size: 2.3, sp: 1.4, blur: 1.2, a: .45, seed: 6, asp: 1.3 },
+  ],
+  manta: [
+    { kind: 4, nx: .55, ny: .45, z: -19, size: 16, sp: .75, blur: .8, a: .3, seed: 7, asp: 1.5 },
+    { kind: 3, nx: -.85, ny: .72, z: -15, size: 2.2, sp: .85, blur: .7, a: .5, seed: 8, c2: '#86ACFF' },
+    { kind: 3, nx: -.55, ny: -.82, z: -18, size: 1.8, sp: .8, blur: .8, a: .45, seed: 9, c2: '#86ACFF' },
+  ],
+  jelly: [
+    { kind: 2, nx: .35, ny: .62, z: -16, size: 3.2, sp: .8, blur: .6, a: .55, seed: 10, asp: 1.3 },
+    { kind: 2, nx: -.12, ny: -.72, z: -19, size: 2.6, sp: .78, blur: .7, a: .45, seed: 11, asp: 1.3 },
+    { kind: 3, nx: 1.0, ny: -.98, z: -3.2, size: 2.4, sp: 1.45, blur: .9, a: .6, seed: 12, c2: '#86ACFF' },
+  ],
+  ticket: [
+    { kind: 0, nx: .62, ny: -.75, z: -12, size: 3, sp: .95, blur: .6, a: .6, seed: 13 },
+    { kind: 0, nx: 1.0, ny: -.72, z: -15, size: 2.6, sp: .9, blur: .7, a: .5, seed: 14 },
+    { kind: 4, nx: -.98, ny: -.98, z: -3.4, size: 3.4, sp: 1.45, blur: 1., a: .35, seed: 15, asp: 1.4 },
+  ],
+};
 
 const GradeShader = {
   uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uVig: { value: .35 }, uGrain: { value: .035 }, uCA: { value: .0012 }, uWarp: { value: 0 } },
@@ -109,7 +143,7 @@ export class World {
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     r.toneMapping = THREE.NeutralToneMapping;
     r.outputColorSpace = THREE.SRGBColorSpace;
-    r.setClearColor(0x01030f, 1);
+    r.setClearColor(0x010310, 1);
     this.camera = new THREE.PerspectiveCamera(50, 1, 0.05, 200);
     this.scene = new THREE.Scene();
 
@@ -126,7 +160,7 @@ export class World {
       uDepth: { value: 0 }, uSurf: { value: 1 }, uRays: { value: 1 }, uLight: { value: 1 }, uUnder: { value: 0 },
       uColTop: { value: this.waterCols[0] }, uColMid: { value: this.waterCols[1] }, uColBot: { value: this.waterCols[2] },
       uSkyZen: { value: P.electric.clone().multiplyScalar(.62) }, uSkyMid: { value: P.blue.clone().lerp(P.azure, .5).multiplyScalar(.95) },
-      uSkyHor: { value: P.glow.clone().lerp(P.white, .12) }, uSunCol: { value: C('#f2f5ff') },
+      uSkyHor: { value: P.glow.clone().lerp(P.white, .12) }, uSunCol: { value: mixC(MIST, C('#ffffff'), .85) },
       uSunDir: { value: new THREE.Vector3(0.52, 0.36, -0.78).normalize() },
       uSunDirU: { value: new THREE.Vector3(0.22, 1.0, -0.42).normalize() },
       uWM: { value: wmTex }, uWMAmt: { value: 1 }, uWMDist: { value: 16 }, uWMWater: { value: tc.water },
@@ -162,6 +196,14 @@ export class World {
     // sur écran étroit, chaque texte est recomposé comme un seul paragraphe
     for (const s of this.screens) s.text.linesWide = s.lines, s.text.linesNarrow = [[s.lines.map(l => l[0]).join(' '), s.lines[0][1], s.lines[0][2]]];
     for (const s of this.screens) { s.root.add(s.text.mesh, s.animal, s.deco); }
+    for (const s of this.screens) {
+      s.amb = (AMB[s.key] || []).map((d) => {
+        const a = new Ambient({ kind: d.kind, col1: d.c1 || '#86ACFF', col2: d.c2 || '#FF00F6', blur: d.blur, alpha: d.a, seed: d.seed, aspect: d.asp || 1 });
+        a.mesh.renderOrder = d.z < -8 ? -2 : 7;
+        s.root.add(a.mesh);
+        return { ...d, mesh: a.mesh };
+      });
+    }
     const [sc, sh, sm, sj, st] = this.screens;
     // poisson-clown dans son anémone
     this.clownPivot = new THREE.Group(); this.clownPivot.add(this.clown.group); sc.animal.add(this.clownPivot);
@@ -384,6 +426,11 @@ export class World {
     s.hover = lerp(s.hover, hv, 1 - Math.exp(-dt * 4));
     const H = s.hover;
     const bob = Math.sin(time * .9 + i) * .012;
+    for (const d of s.amb) {
+      const nx = this.portrait ? d.nx * .92 : d.nx;
+      d.mesh.position.set(this.wx(nx, d.z), this.wy(d.ny + (g + drift) * T * d.sp, d.z) + Math.sin(time * .3 + d.seed) * .05 * -d.z * .05, d.z);
+      d.mesh.scale.setScalar(d.size * (d.z < -8 ? 1 : (this.portrait ? .75 : 1)));
+    }
     const look = { x: st.px, y: st.py };
 
     if (s.key === 'clown') {

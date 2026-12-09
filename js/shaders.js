@@ -266,6 +266,9 @@ export const LIB = /* glsl */`
 uniform float uTime, uCaust, uGlow, uFogD, uAmb, uFill;
 uniform vec3 uKeyDir, uKeyCol, uAmbTop, uAmbBot, uFogCol, uRimCol;
 uniform vec3 uPointer;   // direction du pointeur (espace monde)
+// palette (valeurs linéaires) : #010310 #081675 #0021FF #86ACFF #FF00F6 #B2FF00
+const vec3 C_INK = vec3(.0003, .001, .0052), C_NAVY = vec3(.0024, .008, .178), C_BLUE = vec3(0., .0152, 1.);
+const vec3 C_MIST = vec3(.235, .412, 1.), C_MAG = vec3(1., 0., .922), C_LIME = vec3(.445, 1., 0.);
 
 float h21(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float h31(vec3 p3){ p3 = fract(p3 * .1031); p3 += dot(p3, p3.zyx + 31.32); return fract((p3.x + p3.y) * p3.z); }

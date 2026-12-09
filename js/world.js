@@ -4,8 +4,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { worldVert, worldFrag } from './shaders.js?v=10';
-import { LU, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, TicketRocks, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=10';
+import { worldVert, worldFrag } from './shaders.js?v=11';
+import { LU, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, TicketRocks, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=11';
 
 const C = (h) => new THREE.Color(h);
 const P = {

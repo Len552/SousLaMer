@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LIB } from './shaders.js?v=10';
+import { LIB } from './shaders.js?v=11';
 
 // ======================================================================
 //  Espèces modélisées en code : géométries procédurales + shaders sur mesure.
@@ -310,7 +310,7 @@ void main(){
   vec3 side = normalize(cross(d, vec3(0., 0., 1.)) + vec3(1e-4, 0., 0.));
   vec3 up2 = normalize(cross(side, d));
   float L = aLen;
-  vec3 outw = normalize(vec3(aBase.x, 0., aBase.z) + vec3(1e-4, 0., 0.));
+  vec3 outw = normalize(aBase - vec3(0., .32, 0.) + vec3(1e-4, 0., 0.));
   // le courant fait onduler les tentacules ; leur poids les fait retomber vers l'extérieur
   float w1 = sin(uTime * .95 + aPh + t * 2.4) * .2, w2 = sin(uTime * .6 + aPh * 1.7 - t * 1.5) * .15;
   vec3 bend = side * (w1 + .06) + up2 * w2 + vec3(.14, -.06, 0.) * uSway + outw * .22 - vec3(0., .1, 0.);
@@ -363,18 +363,15 @@ void main(){
   col += rimGlow(N, V, vec3(1., .35, .85), 2.5) * .35 * ao;
   gl_FragColor = vec4(fogW(col, vW), 1.);
 }`;
-const DISC_FS = /* glsl */`
+const CORE_FS = /* glsl */`
 void main(){
+  // cœur de la boule, presque invisible entre les ramifications : chair sombre et veloutée
   vec3 V = normalize(cameraPosition - vW);
   vec3 N = nrm(vN);
-  float r = length(vO.xz), a = atan(vO.z, vO.x);
-  float rad = .5 + .5 * cos(a * 48.);
-  vec3 c = mix(vec3(.6, .16, .42), vec3(.35, .06, .3), smoothstep(.0, .5, r));
-  c = mix(c, vec3(.9, .45, .65), rad * .2 * smoothstep(.08, .3, r));
-  c = mix(c, vec3(.06, .01, .05), smoothstep(.08, .02, r));
-  if(vO.y < -.03){ float v = n3(vO * 18.); c = mix(vec3(.2, .04, .18), vec3(.36, .09, .3), v) * (.5 + .5 * smoothstep(-.2, -.03, vO.y)); }
-  N = bumpN(N, vW, rad * .3 + n3(vO * 40.) * .4, .003);
-  vec3 col = shade(c, N, V, vW, .5, .8, vec3(1., .3, .6), .5) * .6;
+  float v = n3(vO * 22.);
+  vec3 c = mix(vec3(.22, .04, .2), vec3(.42, .1, .34), v) * (.55 + .45 * smoothstep(-.3, .3, vO.y));
+  N = bumpN(N, vW, v * .5, .003);
+  vec3 col = shade(c, N, V, vW, .5, .8, vec3(1., .3, .6), .3) * .55;
   gl_FragColor = vec4(fogW(col, vW), 1.);
 }`;
 const PLAIN_VS = /* glsl */`
@@ -394,16 +391,20 @@ export class Anemone {
     const ig = new THREE.InstancedBufferGeometry();
     ig.index = base.index; ig.setAttribute('position', base.attributes.position); ig.setAttribute('normal', base.attributes.normal); ig.setAttribute('uv', base.attributes.uv);
     const aBase = [], aDir = [], aLen = [], aPh = [], aRad = [], aAO = [];
-    const R = .62;
+    // boule : un cœur sphérique d'où partent des ramifications sur toute la circonférence
+    const RC = .3, CY = .32;
     for (let i = 0; i < count; i++) {
-      const rr = Math.sqrt(.03 + rnd() * .97) * R, a = rnd() * TAU;
-      const x = Math.cos(a) * rr, z = Math.sin(a) * rr;
-      const out = rr / R;
-      const y = .07 * (1 - out * out) - .02;
-      const dir = V3(Math.cos(a) * out * 1.05 + (rnd() - .5) * .35, 1.15 - out * .85 + rnd() * .25, Math.sin(a) * out * 1.05 + (rnd() - .5) * .35).normalize();
-      aBase.push(x, y, z); aDir.push(dir.x, dir.y, dir.z);
-      aLen.push(lerp(.5, .9, rnd()) * (1.12 - out * .3)); aPh.push(rnd() * TAU); aRad.push(lerp(.013, .02, rnd()));
-      aAO.push(.35 + .65 * out * (.7 + .3 * rnd()));
+      // répartition uniforme sur la sphère (légèrement plus dense vers le haut)
+      const u = rnd() * 2 - 1, cy = Math.sign(u) * Math.pow(Math.abs(u), .9), a = rnd() * TAU;
+      const sr = Math.sqrt(Math.max(0, 1 - cy * cy));
+      const nrmv = V3(Math.cos(a) * sr, cy, Math.sin(a) * sr);
+      const rr = RC * (.88 + rnd() * .14);
+      aBase.push(nrmv.x * rr, CY + nrmv.y * rr, nrmv.z * rr);
+      const dir = nrmv.clone().add(V3((rnd() - .5) * .5, (rnd() - .5) * .5 + .12, (rnd() - .5) * .5)).normalize();
+      aDir.push(dir.x, dir.y, dir.z);
+      aLen.push(lerp(.5, .82, rnd()) * (.92 + .12 * (cy * .5 + .5))); aPh.push(rnd() * TAU); aRad.push(lerp(.013, .02, rnd()));
+      // ombre portée : le dessous de la boule reçoit moins de lumière
+      aAO.push((.45 + .55 * (cy * .5 + .5)) * (.75 + .25 * rnd()));
     }
     const A = (arr, n) => new THREE.InstancedBufferAttribute(new Float32Array(arr), n);
     ig.setAttribute('aBase', A(aBase, 3)); ig.setAttribute('aDir', A(aDir, 3)); ig.setAttribute('aLen', A(aLen, 1));
@@ -411,12 +412,8 @@ export class Anemone {
     ig.instanceCount = count;
     this.U = { uSway: { value: 0 }, uPush: { value: 1 }, uFish: { value: V3(0, .3, 0) }, uMouse: { value: 0 }, uRayO: { value: V3(0, 0, 50) }, uRayD: { value: V3(0, 0, -1) }, uNM: { value: new THREE.Matrix3() } };
     const tents = new THREE.Mesh(ig, material({ vs: TENT_VS, fs: TENT_FS, uniforms: this.U })); tents.frustumCulled = false;
-    const prof = [];
-    for (let i = 0; i <= 24; i++) {
-      const t = i / 24;
-      prof.push(new THREE.Vector2(t < .55 ? lerp(0, R, Math.sin(t / .55 * Math.PI / 2)) : lerp(R, R * .62, smooth(.55, 1, t)), t < .55 ? .06 * Math.cos(t / .55 * Math.PI / 2) - .02 + .02 * Math.sin(t / .55 * Math.PI) : lerp(-.02, -.2, smooth(.55, 1, t))));
-    }
-    const dm = new THREE.Mesh(new THREE.LatheGeometry(prof, 64), material({ vs: PLAIN_VS, fs: DISC_FS }));
+    const dm = new THREE.Mesh(new THREE.SphereGeometry(RC * .97, 48, 32), material({ vs: PLAIN_VS, fs: CORE_FS }));
+    dm.position.y = CY;
     g.add(dm, tents);
     this.group = g;
     this.inv = new THREE.Matrix4();
@@ -429,7 +426,7 @@ export class Anemone {
     const d = this.U.uRayD.value.copy(ray.direction).transformDirection(this.inv);
     this.U.uMouse.value = amt;
     // touffe approchée par une sphère
-    const c = V3(0, .38, 0), rad = .95;
+    const c = V3(0, .32, 0), rad = 1.02;
     const oc = o.clone().sub(c), b = oc.dot(d), q = oc.lengthSq() - rad * rad, h = b * b - q;
     if (h < 0) return null;
     const t = -b - Math.sqrt(h);

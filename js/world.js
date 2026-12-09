@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 const TAU = Math.PI * 2;
+const TURN_SIGN = 1;
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { worldVert, worldFrag } from './shaders.js?v=27';
-import { LU, Ambient, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, Ticket, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=27';
+import { worldVert, worldFrag } from './shaders.js?v=28';
+import { LU, Ambient, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, Ticket, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=28';
 
 const C = (h) => new THREE.Color(h);
 // palette imposée et dégradés entre ses couleurs
@@ -235,8 +236,12 @@ export class World {
     this.ticket = new Ticket();
     // figurants bleus, petits et fondus dans le décor (arrière-plan, brouillard)
     const BLUES = ['#86ACFF', '#0021FF', '#081675'];
-    this.extraH = [0, 1, 2, 3, 4].map((k) => ({ o: new Seahorse({ seed: 3 + k * 1.3, variant: k % 2, pal: ['#86ACFF', '#0021FF', '#86ACFF'], lum: .75 }),
-      nx: [-.15, .2, .55, .82, .38][k], z: [-10, -13, -11.5, -14, -16][k], sc: [1.5, 1.1, 1.3, .95, .8][k], d: [0, 2.2, 4.1, 1.2, 5.6][k], dur: [11, 13, 12, 14, 15][k] }));
+    // trois petits hippocampes d'arrière-plan : tailles, netteté (distance, luminosité), orientations et trajets différents
+    this.extraH = [
+      { x0: .12, x1: .42, z: -9, sc: 1.35, lum: .7, d: .6, dur: 17, yaw: .9, tilt: .22, ph: 0 },
+      { x0: .9, x1: .58, z: -16, sc: .75, lum: .32, d: 4.2, dur: 22, yaw: -1.3, tilt: -.18, ph: 2.1 },
+      { x0: -.02, x1: .26, z: -12.5, sc: 1.0, lum: .45, d: 9, dur: 19, yaw: 2.5, tilt: .08, ph: 4.3 },
+    ].map((e, k) => ({ ...e, o: new Seahorse({ seed: 3 + k * 1.7, variant: k % 2, pal: ['#86ACFF', '#0021FF', '#86ACFF'], lum: e.lum }) }));
     this.extraM = [0, 1, 2].map((k) => ({ o: new Manta({ pal: BLUES, am: .55, lum: .45 }),
       ny: [.62, -.35, .2][k], z: [-14, -18, -11][k], sc: [1.2, .9, .65][k], dir: [-1, 1, -1][k], d: [.6, 3.4, 6.2][k], dur: [12, 15, 10][k] }));
     this.extraJ = [0, 1, 2, 3].map((k) => ({ o: new Jellyfish({ tentacles: 18, lite: true, mono: 1, lum: .38 }),
@@ -553,9 +558,24 @@ export class World {
       this.anemone.group.scale.set(S, S, S * .42);
       // poisson : arrive à la nage par la droite, plane au bord de l'anémone, puis file vers le haut à gauche
       const fx = (port ? .05 : .16) + ent * .9 - ext * .5, fy = (port ? -.25 : -.06) + (g + drift) * T * 1.22 + ext * .25 + bob * 3;
-      this.clownPivot.position.set(this.wx(fx, z), this.wy(fy, z), z);
+      // survol du poisson : il s'écarte un peu du pointeur (haut, bas, côtés) et se tourne vers nous
+      const F = this.fishFx || (this.fishFx = { x: 0, y: 0, turn: 0 });
+      const bx = this.wx(fx, z), by = this.wy(fy, z);
+      let tx = 0, ty = 0, tt = 0;
+      if (st.pointer.active) {
+        const sp = this.v.set(bx, by, z).project(this.camera);
+        const sx = (sp.x * .5 + .5) * this.w, sy = (-sp.y * .5 + .5) * this.h, R = Math.min(this.w, this.h) * .22;
+        const ddx = (st.pointer.x - sx) / R, ddy = (st.pointer.y - sy) / R, dd = Math.hypot(ddx, ddy);
+        if (dd < 1.4) {
+          const k = 1 - smooth(.6, 1.4, dd);
+          tx = -ddx / Math.max(dd, .3) * .32 * k; ty = ddy / Math.max(dd, .3) * .24 * k; tt = k;
+        }
+      }
+      const kf = 1 - Math.exp(-dt * 1.8);
+      F.x = lerp(F.x, tx, kf); F.y = lerp(F.y, ty, kf); F.turn = lerp(F.turn, tt, kf);
+      this.clownPivot.position.set(bx + F.x, by + F.y, z);
       this.clownPivot.scale.setScalar(port ? .85 : 1.25);
-      this.clownPivot.rotation.set(-.04 + look.y * .08, Math.PI - .3 + look.x * .3 + ext * .3, -ext * .35 + Math.sin(time * .6) * .03);
+      this.clownPivot.rotation.set(-.04 + look.y * .08 - F.y * .3, Math.PI - .3 + look.x * .3 + ext * .3 + F.turn * TURN_SIGN * .75, -ext * .35 + Math.sin(time * .6) * .03 + F.y * .25);
       this.clown.update(time, { swim: Math.max(ent, ext) + H * .2, turn: Math.sin(time * .4) * .15 + look.x * .2, hover: H });
       const fl = this.clownPivot.getWorldPosition(new THREE.Vector3());
       this.anemone.update(time, { sway: Math.sin(time * .3) * .6, fishLocal: this.anemone.group.worldToLocal(fl) });
@@ -565,6 +585,9 @@ export class World {
       const yy = (g + drift) * T * 1.2;
       const z = -4.6, hx = port ? -.3 : -.36, hy = port ? -.34 : -.06, sc = port ? 2.0 : 3.1;
       const f1 = Math.sin(time * .55) * .05 + Math.sin(time * .23) * .03;
+      // dérive lente en boucle (Lissajous) dans la moitié gauche de l'écran
+      const L1x = port ? 0 : Math.sin(time * .12) * .14 + Math.sin(time * .05 + 1.3) * .05, L1y = Math.sin(time * .19 + .7) * .09;
+      const L2x = port ? 0 : Math.sin(time * .1 + 2.2) * .13 + Math.sin(time * .043) * .05, L2y = Math.sin(time * .16 + 2.9) * .11;
       // survol prolongé : l'hippocampe pivote sur lui-même et s'élève un peu
       const spinUpd = (h, hov) => {
         if (hov > .55) h.spin += dt * 2.6 * hov;
@@ -572,31 +595,32 @@ export class World {
         h.lift = lerp(h.lift, hov > .55 ? 1 : 0, 1 - Math.exp(-dt * 2.5));
       };
       spinUpd(this.hs[0], H);
-      this.horse.group.position.set(this.wx(hx, z), this.wy(hy + yy, z) - .45 * sc + f1 + this.hs[0].lift * .22, z);
+      this.horse.group.position.set(this.wx(hx + L1x, z), this.wy(hy + yy + L1y, z) - .45 * sc + f1 + this.hs[0].lift * .22, z);
       this.horse.group.scale.setScalar(sc);
-      this.horse.group.rotation.set(.05 + look.y * .05, -.25 + look.x * .25 + ent * .6 - ext * .4 + this.hs[0].spin, .12 + Math.sin(time * .4) * .04 - ent * .3 + ext * .25);
+      this.horse.group.rotation.set(.05 + look.y * .05, -.25 + look.x * .25 + ent * .6 - ext * .4 + this.hs[0].spin + Math.cos(time * .12) * .35, .12 + Math.sin(time * .4) * .04 - ent * .3 + ext * .25);
       this.horse.update(time, { hover: H });
       const z2 = -6.2, hx2 = port ? .3 : -.76, hy2 = port ? -.6 : -.3, sc2 = sc * .72;
       const yy2 = (g + drift) * T * 1.08;
       const f2 = Math.sin(time * .47 + 2.1) * .06 + Math.sin(time * .19 + 1.) * .03;
       spinUpd(this.hs[1], this.h2hover);
-      this.horse2.group.position.set(this.wx(hx2, z2), this.wy(hy2 + yy2, z2) - .45 * sc2 + f2 + this.hs[1].lift * .18, z2);
+      this.horse2.group.position.set(this.wx(hx2 + L2x, z2), this.wy(hy2 + yy2 + L2y, z2) - .45 * sc2 + f2 + this.hs[1].lift * .18, z2);
       this.horse2.group.scale.setScalar(sc2);
-      this.horse2.group.rotation.set(.04 + look.y * .04, -.55 + look.x * .2 + ent * .5 - ext * .3 + this.hs[1].spin, .08 + Math.sin(time * .33 + 1.) * .05 - ent * .25 + ext * .2);
+      this.horse2.group.rotation.set(.04 + look.y * .04, -.55 + look.x * .2 + ent * .5 - ext * .3 + this.hs[1].spin + Math.cos(time * .1 + 2.2) * .35, .08 + Math.sin(time * .33 + 1.) * .05 - ent * .25 + ext * .2);
       const r2 = this.horseHit(this.horse2), R2 = Math.min(this.w, this.h) * .17;
       const d2 = st.pointer.active ? Math.hypot(st.pointer.x - r2.x, st.pointer.y - r2.y) : 1e9;
       this.h2hover = lerp(this.h2hover, d2 < R2 ? 1 - smooth(R2 * .6, R2, d2) : 0, 1 - Math.exp(-dt * 4));
       this.horse2.update(time, { hover: this.h2hover });
-      // cinq petits hippocampes bleus traversent l'écran de bas en haut, une seule fois
+      // petits hippocampes d'arrière-plan : montée lente et sinueuse, une seule fois par passage
       for (const e of this.extraH) {
         const u = el < 0 ? -1 : (el - e.d) / e.dur, G = e.o.group;
         G.visible = u > 0 && u < 1;
         if (!G.visible) continue;
-        const ny = lerp(-1.35, 1.25, u) + (g + drift) * T * .9;
-        const sway = Math.sin(time * .6 + e.d) * .04;
-        G.position.set(this.wx((port ? e.nx * .8 : e.nx) + sway, e.z), this.wy(ny, e.z) - .45 * e.sc, e.z);
+        const ue = u * u * (3 - 2 * u) * .5 + u * .5;
+        const nx = lerp(e.x0, e.x1, ue) + Math.sin(time * .23 + e.ph) * .05 + Math.sin(time * .61 + e.ph * 2) * .015;
+        const ny = lerp(-1.3, 1.25, ue) + Math.sin(time * .4 + e.ph) * .04 + (g + drift) * T * .9;
+        G.position.set(this.wx(port ? nx * .8 : nx, e.z), this.wy(ny, e.z) - .45 * e.sc, e.z);
         G.scale.setScalar(e.sc * (port ? .7 : 1));
-        G.rotation.set(.1, -.4 + Math.sin(time * .3 + e.d) * .5, .18 + Math.sin(time * .9 + e.d) * .06);
+        G.rotation.set(.08 + Math.sin(time * .37 + e.ph) * .08, e.yaw + Math.sin(time * .17 + e.ph) * .45, e.tilt + Math.sin(time * .53 + e.ph) * .07);
         e.o.update(time + e.d, { hover: 0 });
       }
     } else if (s.key === 'manta') {
@@ -712,9 +736,10 @@ export class World {
     if (ptr.active) {
       this.ndc.set(ptr.x / this.w * 2 - 1, -(ptr.y / this.h) * 2 + 1);
       this.ray.setFromCamera(this.ndc, this.camera);
-      hit = this.anemone.pointer(this.ray.ray, this.mouseAmt);
-    } else this.anemone.pointer(this.ray.ray, this.mouseAmt);
-    this.mouseAmt = lerp(this.mouseAmt, hit ? 1 : 0, 1 - Math.exp(-dt * (hit ? 7 : 2.5)));
+      hit = this.anemone.pointer(this.ray.ray, this.mouseAmt, dt);
+    } else this.anemone.pointer(null, this.mouseAmt, dt);
+    // les tentacules s'écartent sans brusquerie et reviennent lentement
+    this.mouseAmt = lerp(this.mouseAmt, hit ? 1 : 0, 1 - Math.exp(-dt * (hit ? 3.5 : .9)));
     const sp = this.ptrSpeed;
     if (hit) {
       // bulles : un filet au repos, une gerbe quand on remue

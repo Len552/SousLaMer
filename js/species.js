@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LIB } from './shaders.js?v=27';
+import { LIB } from './shaders.js?v=28';
 
 // ======================================================================
 //  Espèces modélisées en code : géométries procédurales + shaders sur mesure.
@@ -303,7 +303,9 @@ export class Clownfish {
 // ======================================================================
 const TENT_VS = /* glsl */`
 attribute vec3 aBase, aDir; attribute float aLen, aPh, aRad, aAO;
-uniform float uSway, uPush, uMouse; uniform vec3 uFish, uRayO, uRayD; uniform mat3 uNM;
+uniform float uSway, uPush; uniform vec3 uFish; uniform mat3 uNM;
+// passages du pointeur : le plus récent et une traîne qui s'efface lentement
+uniform vec3 uRayO[6], uRayD[6]; uniform float uRayK[6];
 varying float vT, vPh, vAO;
 void main(){
   float t = position.y; vT = t; vPh = aPh; vUv = uv;
@@ -320,9 +322,16 @@ void main(){
   vec3 toF = c - uFish; float df = length(toF);
   c += toF / max(df, .001) * uPush * .12 * t * exp(-df * df * 10.);
   // le pointeur écarte les tentacules comme une main dans un buisson
-  vec3 v = c - uRayO; vec3 perp = v - dot(v, uRayD) * uRayD; float dl = length(perp);
-  float k = uMouse * exp(-dl * dl / .035) * smoothstep(0., .7, t);
-  c += perp / max(dl, 1e-3) * k * .15;
+  // l'influence est mesurée une seule fois par tentacule (vers les 2/3 de sa longueur),
+  // puis le tentacule entier se courbe en douceur : aucune cassure, retour progressif
+  vec3 cRef = aBase + d * L * .65 + bend * L * .42;
+  vec3 disp = vec3(0.);
+  for(int i = 0; i < 6; i++){
+    vec3 v = cRef - uRayO[i]; vec3 perp = v - dot(v, uRayD[i]) * uRayD[i]; float dl = length(perp);
+    disp += perp / max(dl, 1e-3) * uRayK[i] * exp(-dl * dl / .07);
+  }
+  float dm = length(disp); if(dm > 1.) disp /= dm;
+  c += disp * .085 * t * t * (3. - 2. * t);
   vec3 tang = normalize(d * L + bend * L * 2. * t);
   vec3 nx = normalize(cross(tang, up2)), ny = normalize(cross(nx, tang));
   float r = aRad * (1. - .45 * t) * (1. + .5 * smoothstep(.84, .96, t)) * smoothstep(1.02, .93, t);
@@ -411,7 +420,7 @@ export class Anemone {
     ig.setAttribute('aBase', A(aBase, 3)); ig.setAttribute('aDir', A(aDir, 3)); ig.setAttribute('aLen', A(aLen, 1));
     ig.setAttribute('aPh', A(aPh, 1)); ig.setAttribute('aRad', A(aRad, 1)); ig.setAttribute('aAO', A(aAO, 1));
     ig.instanceCount = count;
-    this.U = { uSway: { value: 0 }, uPush: { value: 1 }, uFish: { value: V3(0, .3, 0) }, uMouse: { value: 0 }, uRayO: { value: V3(0, 0, 50) }, uRayD: { value: V3(0, 0, -1) }, uNM: { value: new THREE.Matrix3() } };
+    this.U = { uSway: { value: 0 }, uPush: { value: 1 }, uFish: { value: V3(0, .3, 0) }, uRayO: { value: Array.from({ length: 6 }, () => V3(0, 0, 50)) }, uRayD: { value: Array.from({ length: 6 }, () => V3(0, 0, -1)) }, uRayK: { value: new Array(6).fill(0) }, uNM: { value: new THREE.Matrix3() } };
     const tents = new THREE.Mesh(ig, material({ vs: TENT_VS, fs: TENT_FS, uniforms: this.U })); tents.frustumCulled = false;
     const dm = new THREE.Mesh(new THREE.SphereGeometry(RC * .97, 48, 32), material({ vs: PLAIN_VS, fs: CORE_FS }));
     dm.position.y = CY;
@@ -420,19 +429,32 @@ export class Anemone {
     this.inv = new THREE.Matrix4();
   }
   // rayon du pointeur (monde) → repère de l'anémone ; renvoie le point d'entrée dans la touffe (monde) ou null
-  pointer(ray, amt) {
+  // ray : rayon du pointeur (ou null), amt : présence lissée, dt : pas de temps
+  pointer(ray, amt, dt = .016) {
     this.group.updateMatrixWorld();
     this.inv.copy(this.group.matrixWorld).invert();
-    const o = this.U.uRayO.value.copy(ray.origin).applyMatrix4(this.inv);
-    const d = this.U.uRayD.value.copy(ray.direction).transformDirection(this.inv);
-    this.U.uMouse.value = amt;
+    const O = this.U.uRayO.value, D = this.U.uRayD.value, K = this.U.uRayK.value;
+    // la traîne s'efface lentement : les tentacules reprennent leur place en 2 à 3 secondes
+    for (let i = 1; i < 6; i++) K[i] *= Math.exp(-dt * .9);
+    K[0] = amt;
+    if (!ray) return null;
+    const o = O[0].copy(ray.origin).applyMatrix4(this.inv);
+    const d = D[0].copy(ray.direction).transformDirection(this.inv);
     // touffe approchée par une sphère
     const c = V3(0, .32, 0), rad = 1.02;
     const oc = o.clone().sub(c), b = oc.dot(d), q = oc.lengthSq() - rad * rad, h = b * b - q;
     if (h < 0) return null;
     const t = -b - Math.sqrt(h);
     if (t < 0) return null;
-    return o.clone().addScaledVector(d, t + .12).applyMatrix4(this.group.matrixWorld);
+    const hitL = o.clone().addScaledVector(d, t + .12);
+    // dépose un point de traîne quand le pointeur s'est déplacé
+    this.trailT = (this.trailT || 0) + dt;
+    if (!this.lastDrop || this.lastDrop.distanceTo(hitL) > .14 || this.trailT > .6) {
+      this.slot = (this.slot || 0) % 5 + 1;
+      O[this.slot].copy(o); D[this.slot].copy(d); K[this.slot] = Math.max(amt, .6);
+      this.lastDrop = hitL.clone(); this.trailT = 0;
+    }
+    return hitL.applyMatrix4(this.group.matrixWorld);
   }
   update(time, { sway = 0, fishLocal }) {
     this.U.uSway.value = sway;
@@ -1171,11 +1193,16 @@ function ticketTexture() {
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const g = cv.getContext('2d');
   const R = 36, stub = 1140, notch = 34;
-  g.beginPath();
-  g.moveTo(R, 0); g.lineTo(stub - notch, 0); g.arc(stub, 0, notch, Math.PI, 0, true); g.lineTo(W - R, 0);
-  g.quadraticCurveTo(W, 0, W, R); g.lineTo(W, H - R); g.quadraticCurveTo(W, H, W - R, H);
-  g.lineTo(stub + notch, H); g.arc(stub, H, notch, 0, Math.PI, true); g.lineTo(R, H);
-  g.quadraticCurveTo(0, H, 0, H - R); g.lineTo(0, R); g.quadraticCurveTo(0, 0, R, 0); g.closePath();
+  // silhouette du billet (coins arrondis, encoches de la ligne prédécoupée), décalée vers l'intérieur de i px
+  const shape = (i) => {
+    const r = R - i * .5, n = notch + i, as = Math.asin(i / n), dx = Math.sqrt(n * n - i * i);
+    g.beginPath();
+    g.moveTo(i + r, i); g.lineTo(stub - dx, i); g.arc(stub, 0, n, Math.PI - as, as, true); g.lineTo(W - i - r, i);
+    g.quadraticCurveTo(W - i, i, W - i, i + r); g.lineTo(W - i, H - i - r); g.quadraticCurveTo(W - i, H - i, W - i - r, H - i);
+    g.lineTo(stub + dx, H - i); g.arc(stub, H, n, -as, as - Math.PI, true); g.lineTo(i + r, H - i);
+    g.quadraticCurveTo(i, H - i, i, H - i - r); g.lineTo(i, i + r); g.quadraticCurveTo(i, i, i + r, i); g.closePath();
+  };
+  shape(0);
   g.save(); g.clip();
   const bg = g.createLinearGradient(0, 0, W, H);
   bg.addColorStop(0, '#0021FF'); bg.addColorStop(.55, '#081675'); bg.addColorStop(1, '#010310');
@@ -1198,7 +1225,7 @@ function ticketTexture() {
   g.restore();
   g.restore();
   g.strokeStyle = '#B2FF00'; g.lineWidth = 4; g.globalAlpha = .9;
-  g.strokeRect(16, 16, W - 32, H - 32);
+  shape(16); g.stroke();
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;

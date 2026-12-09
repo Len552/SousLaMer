@@ -4,8 +4,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { worldVert, worldFrag } from './shaders.js?v=14';
-import { LU, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, TicketRocks, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=14';
+import { worldVert, worldFrag } from './shaders.js?v=15';
+import { LU, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, TicketRocks, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=15';
 
 const C = (h) => new THREE.Color(h);
 const P = {
@@ -413,8 +413,8 @@ export class World {
       this.horse2.group.position.set(this.wx(hx2, z2), this.wy(hy2 + yy2, z2) - .45 * sc2 + f2, z2);
       this.horse2.group.scale.setScalar(sc2);
       this.horse2.group.rotation.set(.04 + look.y * .04, -.55 + look.x * .2 + ent * .5 - ext * .3, .08 + Math.sin(time * .33 + 1.) * .05 - ent * .25 + ext * .2);
-      const r2 = this.project(this.horse2.group), R2 = Math.min(this.w, this.h) * .16;
-      const d2 = st.pointer.active ? Math.hypot(st.pointer.x - r2.x, st.pointer.y - (r2.y - this.h * .12)) : 1e9;
+      const r2 = this.horseHit(this.horse2), R2 = Math.min(this.w, this.h) * .17;
+      const d2 = st.pointer.active ? Math.hypot(st.pointer.x - r2.x, st.pointer.y - r2.y) : 1e9;
       this.h2hover = lerp(this.h2hover, d2 < R2 ? 1 - smooth(R2 * .6, R2, d2) : 0, 1 - Math.exp(-dt * 4));
       this.horse2.update(time, { hover: this.h2hover });
     } else if (s.key === 'manta') {
@@ -477,12 +477,19 @@ export class World {
     }
   }
 
+  // centre du corps de l'hippocampe à l'écran (milieu du tronc, pas l'origine de la queue)
+  horseHit(hs) {
+    const v = this.v.set(-.02, .5, .02);
+    hs.group.updateMatrixWorld(); v.applyMatrix4(hs.group.matrixWorld).project(this.camera);
+    return { x: (v.x * .5 + .5) * this.w, y: (-v.y * .5 + .5) * this.h };
+  }
+
   hoverOf(s, ptr) {
     const o = s.key === 'clown' ? this.clownPivot : s.key === 'horse' ? this.horse.group : s.key === 'manta' ? this.mantaHead : s.key === 'jelly' ? this.jelly.group : this.ticket.ticket;
     const r = this.project(o);
     const R = s.key === 'manta' ? this.w * .28 : s.key === 'ticket' ? Math.min(this.w, this.h) * .22 : Math.min(this.w, this.h) * .2;
     let cy = r.y;
-    if (s.key === 'horse') cy -= this.h * .18;
+    if (s.key === 'horse') { const c = this.horseHit(this.horse); r.x = c.x; cy = c.y; }
     const d = Math.hypot(ptr.x - r.x, ptr.y - cy);
     return d < R ? 1 - smooth(R * .6, R, d) : 0;
   }

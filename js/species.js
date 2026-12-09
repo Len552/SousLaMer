@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LIB } from './shaders.js?v=14';
+import { LIB } from './shaders.js?v=15';
 
 // ======================================================================
 //  Espèces modélisées en code : géométries procédurales + shaders sur mesure.
@@ -24,13 +24,14 @@ export const LU = {
 const VHEAD = /* glsl */`
 varying vec3 vW, vN, vO; varying vec2 vUv;
 `;
-function material({ vs, fs, uniforms = {}, transparent = false, side = THREE.FrontSide, blending = THREE.NormalBlending, depthWrite = true, defines = {} }) {
+function material({ vs, fs, uniforms = {}, transparent = false, side = THREE.FrontSide, blending = THREE.NormalBlending, depthWrite = true, defines = {}, blendSrc, blendDst }) {
   const m = new THREE.ShaderMaterial({
     uniforms: { ...LU, ...uniforms }, defines,
     vertexShader: 'uniform float uTime;\n' + VHEAD + vs,
     fragmentShader: LIB + VHEAD + fs,
     transparent, side, blending, depthWrite,
   });
+  if (blendSrc !== undefined) { m.blendSrc = blendSrc; m.blendDst = blendDst; }
   return m;
 }
 
@@ -687,7 +688,7 @@ void main(){
     // pointe de la queue, museau, couronne : accents néon
     col += uC3 * (smoothstep(.08, .0, t) * .9 + smoothstep(.97, 1., t) * .6) ;
   }
-  col *= back * uLum * (1. + uHover * .9);
+  col *= back * uLum * (1. + uHover * 2.2);
   if(any(isnan(col))) col = vec3(0.);
   gl_FragColor = vec4(max(col, 0.), 1.);
 }`;
@@ -798,53 +799,69 @@ void main(){
 }`;
 const MANTA_FS = /* glsl */`
 varying float vPart, vSideY;
-uniform float uHover;
+uniform float uHover, uLum;
+uniform vec3 uC1, uC2, uC3;
 void main(){
+  // matière des hippocampes et de la méduse : chair sombre légèrement translucide, motifs qui émettent la lumière
   vec3 V = normalize(cameraPosition - vW);
   vec3 N = nrm(vN);
+  float f = 1. - abs(dot(N, V));
   float x = vO.x, z = vO.z, ax = abs(x);
-  vec3 col;
-  float skin = fbm3(vO * vec3(14., 14., 14.));
-  float pores = n3(vO * 220.);
+  float skin = fbm3(vO * 14.);
+  float wave = .5 + .5 * sin(ax * 9. + z * 6. - uTime * 1.6);
+  vec3 body, glow = vec3(0.);
+  float alpha = .72;
   if(vPart > 2.5){
-    col = shade(vec3(.01), N, V, vW, .05, 0., vec3(0.), 1.6);
-  } else if(vPart > .5 && vPart < 1.5){
-    // nageoires céphaliques : sombres dessus, claires dessous
-    vec3 a = mix(vec3(.02, .022, .03), vec3(.3, .31, .34), smoothstep(-.3, .3, -N.y));
-    col = shade(a * (.85 + .3 * skin), N, V, vW, .4, .3, vec3(.4, .5, .8), .6);
-  } else if(vSideY > 0.){
-    // dos : noir bleuté, taches d'épaules blanches en chevron
-    vec3 a = vec3(.018, .022, .035) * (.8 + .5 * skin);
-    float sh = smoothstep(.02, -.04, abs(ax - .34 + (z - .12) * .9) - .13 + (z - .12) * .25) * smoothstep(-.05, .05, z) * smoothstep(.36, .22, z);
-    sh *= smoothstep(.12, .22, ax);
-    sh *= smoothstep(.35, .6, fbm3(vO * 9.)) * .6 + .55;
-    a = mix(a, vec3(.62, .66, .7), clamp(sh, 0., 1.) * .85);
-    N = bumpN(N, vW, skin * .7 + pores * .25, .006);
-    col = shade(a, N, V, vW, .5, .2, vec3(.3, .4, .6), .7);
+    // œil
+    body = vec3(.01); glow = uC3 * pow(f, 1.5) * 1.2; alpha = 1.;
+  } else if(vPart > 1.5){
+    // queue : filament lumineux
+    body = vec3(.02, .04, .1); glow = uC1 * (.35 + .5 * pow(f, 1.5));
+  } else if(vPart > .5){
+    // nageoires céphaliques : bords néon, pointes lime
+    body = vec3(.03, .05, .14) * (.8 + .4 * skin);
+    glow = uC1 * pow(f, 2.) * .8 + uC3 * smoothstep(.37, .41, z) * .6;
   } else {
-    // ventre : blanc, bord des ailes sombre, taches uniques, fentes branchiales
-    vec3 a = vec3(.86, .88, .9) * (.9 + .15 * skin) * (1. - .28 * smoothstep(.15, .8, ax));
     float zl = .34 - .62 * pow(ax, 1.6), zt = -.36 + .3 * ax - .22 * x * x;
     float tt = (z - zt) / max(zl - zt, .001);
-    float margin = smoothstep(.55, 1., ax) * .85 + smoothstep(.22, 0., tt) * smoothstep(.12, .45, ax) * .7 + smoothstep(.8, 1., tt) * smoothstep(.25, .6, ax) * .65;
-    a = mix(a, vec3(.05, .06, .09), clamp(margin * (.6 + .5 * fbm3(vO * 8.)), 0., 1.));
-    vec2 sc = cell2(vO.xz * 34. + 2.);
-    float sp = smoothstep(.2, .12, sc.x) * step(.62, h21(floor(vO.xz * 34. + 2.))) * smoothstep(.26, .12, ax) * smoothstep(-.3, -.12, z) * smoothstep(.14, .02, z);
-    a = mix(a, vec3(.04, .05, .08), sp);
-    float gs = smoothstep(.09, .11, ax) * smoothstep(.21, .19, ax) * smoothstep(.0, .02, z) * smoothstep(.24, .2, z);
-    float slit = gs * smoothstep(.005, .0, abs(fract((z - .0) / .045) - .5) * .045 - .002);
-    a = mix(a, vec3(.25, .22, .26), slit * .8);
-    float mouth = smoothstep(.12, .1, ax) * smoothstep(.003, .0, abs(z - (.318 - ax * ax * .6)) - .004);
-    a = mix(a, vec3(.05, .03, .04), mouth);
-    N = bumpN(N, vW, skin * .6 + pores * .3 - slit, .005);
-    col = shade(a, N, V, vW, .45, .5, vec3(.5, .6, .9), .6);
-    // la lumière traverse le bord des ailes
-    col += vec3(.5, .65, 1.) * smoothstep(.55, 1., ax) * .18 * (uFill + uKeyCol.b * .3);
+    // veines des ailes (canaux, comme l'ombrelle de la méduse)
+    float vein = smoothstep(.06, .0, abs(fract(ax * 22. + tt * .6) - .5) - .44) * smoothstep(.15, .5, ax);
+    // contour des ailes
+    float edge = smoothstep(.82, 1., ax) + smoothstep(.1, .0, tt) * smoothstep(.12, .5, ax) + smoothstep(.92, 1., tt) * smoothstep(.2, .6, ax);
+    edge = clamp(edge, 0., 1.);
+    // granules scintillants
+    vec2 cg = cell2(vO.xz * 90. + 7.);
+    float gr = smoothstep(.16, .04, cg.x) * step(.7, h21(floor(vO.xz * 90. + 7.)));
+    if(vSideY > 0.){
+      // dos : bleu nuit, taches d'épaules en chevron devenues lumineuses
+      body = vec3(.015, .03, .09) * (.8 + .5 * skin);
+      float sh = smoothstep(.02, -.04, abs(ax - .34 + (z - .12) * .9) - .13 + (z - .12) * .25) * smoothstep(-.05, .05, z) * smoothstep(.36, .22, z) * smoothstep(.12, .22, ax);
+      sh *= smoothstep(.35, .6, fbm3(vO * 9.)) * .6 + .55;
+      glow += uC1 * clamp(sh, 0., 1.) * .45 * (.6 + .4 * wave);
+    } else {
+      // ventre : nacre bleutée translucide, taches uniques magenta, fentes branchiales cyan
+      body = vec3(.1, .14, .32) * (.85 + .3 * skin) * (1. - .45 * smoothstep(.2, .9, ax));
+      vec2 sc = cell2(vO.xz * 34. + 2.);
+      float sp = smoothstep(.2, .1, sc.x) * step(.55, h21(floor(vO.xz * 34. + 2.))) * smoothstep(.3, .12, ax) * smoothstep(-.32, -.12, z) * smoothstep(.16, .02, z);
+      glow += uC2 * sp * (.6 + .9 * wave);
+      float gs = smoothstep(.09, .11, ax) * smoothstep(.21, .19, ax) * smoothstep(.0, .02, z) * smoothstep(.24, .2, z);
+      float slit = gs * smoothstep(.006, .0, abs(fract(z / .045) - .5) * .045 - .002);
+      glow += uC1 * slit * 1.1;
+      float mouth = smoothstep(.12, .1, ax) * smoothstep(.003, .0, abs(z - (.318 - ax * ax * .6)) - .004);
+      glow += uC3 * mouth * .8;
+    }
+    glow += uC1 * (vein * .14 + edge * .55) * (.7 + .3 * wave);
+    glow += mix(uC1, vec3(1.), .45) * gr * .5 * (.6 + .4 * sin(uTime * 3. + x * 30.));
+    alpha = mix(.62, .9, smoothstep(.0, .3, -ax + .35)) * (1. - edge * .35);
   }
-  // liseré bioluminescent le long du contour des ailes
-  col += rimGlow(N, V, uRimCol, 3.) * .9;
-  col *= 1. + uHover * .1;
-  gl_FragColor = vec4(fogW(col, vW), 1.);
+  // voile : bord brillant (fresnel)
+  glow += uC1 * pow(f, 2.4) * .55;
+  body = shade(body, N, V, vW, .5, .6, uC1, .5);
+  body = fogW(body, vW);
+  float hv = 1. + uHover * 1.8;
+  vec3 col = body * alpha + glow * uLum * hv;
+  if(any(isnan(col))) col = vec3(0.);
+  gl_FragColor = vec4(max(col, 0.), alpha);
 }`;
 
 export class Manta {
@@ -876,9 +893,12 @@ export class Manta {
     const tail = setPart(sweep(new THREE.CatmullRomCurve3([V3(0, .005, -.33), V3(0, .0, -.55), V3(.02, -.01, -.8), V3(.05, -.02, -1.05)]), 40, 8, (t) => { const r = lerp(.016, .002, t); return [r, r, r]; }), 2, { aSideY: 1 });
     const eyes = [1, -1].map(sd => { const e = new THREE.SphereGeometry(.016, 14, 10); e.translate(sd * .185, .02, .22); return setPart(e, 3, { aSideY: 1 }); });
     const geo = mergeGeometries([top, bot, ...cephs, tail, ...eyes], false);
-    this.U = { uFlap: { value: 0 }, uAmpW: { value: .2 }, uHover: { value: 0 } };
-    const m = new THREE.Mesh(geo, material({ vs: MANTA_VS, fs: MANTA_FS, uniforms: this.U, side: THREE.DoubleSide }));
-    m.frustumCulled = false;
+    this.U = { uFlap: { value: 0 }, uAmpW: { value: .2 }, uHover: { value: 0 }, uLum: { value: 1 },
+      uC1: { value: new THREE.Color(.35, .62, 1.) }, uC2: { value: new THREE.Color(1., 0., .96) }, uC3: { value: new THREE.Color(.7, 1., 0.) } };
+    // légèrement translucide, toujours dessinée après le texte : elle reste entièrement au premier plan
+    const m = new THREE.Mesh(geo, material({ vs: MANTA_VS, fs: MANTA_FS, uniforms: this.U, side: THREE.DoubleSide,
+      transparent: true, depthWrite: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }));
+    m.frustumCulled = false; m.renderOrder = 5;
     g.add(m);
     this.group = g;
     this.phase = 0;
@@ -888,6 +908,7 @@ export class Manta {
     this.U.uFlap.value = this.phase;
     this.U.uAmpW.value = lerp(.12, .26, flap);
     this.U.uHover.value = hover;
+    this.U.uLum.value = .9 + .1 * Math.sin(time * 1.1);
   }
 }
 

@@ -4,8 +4,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { worldVert, worldFrag } from './shaders.js?v=7';
-import { LU, Clownfish, Anemone, Seahorse, Manta, Jellyfish, TicketRocks, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=7';
+import { worldVert, worldFrag } from './shaders.js?v=8';
+import { LU, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, TicketRocks, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=8';
 
 const C = (h) => new THREE.Color(h);
 const P = {
@@ -51,16 +51,35 @@ const GradeShader = {
 
 // Titre flottant de l'écran 1 : composé en Inter (aucune image extérieure)
 function titleCanvas() {
-  const W = 1600, H = 976;
+  // Bloc de titre justifié sur deux lignes de même largeur, lettres serrées et étirées en hauteur :
+  // le bas de « OCÉAN » plonge sous la ligne d'eau, comme dans la première version.
+  const W = 1600, sy = 1.24;
+  const g0 = document.createElement('canvas').getContext('2d');
+  let px = 300; g0.font = `700 ${px}px Inter, sans-serif`;
+  const wide = (w) => [...w].reduce((a, ch) => a + g0.measureText(ch).width, 0);
+  px = Math.floor(px * W * 1.02 / wide('PLANÈTE'));
+  g0.font = `700 ${px}px Inter, sans-serif`;
+  const asc = g0.measureText('È').actualBoundingBoxAscent || px * .93;
+  const cap = g0.measureText('P').actualBoundingBoxAscent || px * .73;
+  const b1 = asc * sy + 6, b2 = b1 + (cap + px * .2) * sy, H = Math.ceil(b2 + 4);
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const g = cv.getContext('2d');
-  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-  g.font = '700 400px Inter, sans-serif';
-  if ('letterSpacing' in g) g.letterSpacing = '-12px';
-  // ajuste la taille pour remplir la largeur
-  let px = 400; while (g.measureText('PLANÈTE').width > W * .96 && px > 100) { px -= 8; g.font = `700 ${px}px Inter, sans-serif`; }
-  g.fillText('PLANÈTE', W / 2, H * .47);
-  g.fillText('OCÉAN', W / 2, H * .47 + px * .9);
+  g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+  g.font = `700 ${px}px Inter, sans-serif`;
+  // chaque ligne est mise à la largeur du bloc : lettres serrées, élargies au besoin, graisse renforcée
+  g.lineJoin = 'round'; g.strokeStyle = '#fff'; g.lineWidth = px * .045;
+  const line = (word, y) => {
+    const track = -px * .015;
+    const ws = [...word].map(ch => g.measureText(ch).width);
+    const nat = ws.reduce((a, b) => a + b, 0) + track * (ws.length - 1);
+    const sx = (W - px * .05) / nat;
+    let x = px * .025 / sx;
+    g.save(); g.translate(0, y); g.scale(sx, sy);
+    [...word].forEach((ch, k) => { g.fillText(ch, x, 0); g.strokeText(ch, x, 0); x += ws[k] + track; });
+    g.restore();
+  };
+  line('PLANÈTE', b1); line('OCÉAN', b2);
+  cv.water = (cap * sy * .24) / H;   // part immergée
   return cv;
 }
 
@@ -110,7 +129,7 @@ export class World {
       uSkyHor: { value: P.glow.clone().lerp(P.white, .12) }, uSunCol: { value: C('#f2f5ff') },
       uSunDir: { value: new THREE.Vector3(0.52, 0.36, -0.78).normalize() },
       uSunDirU: { value: new THREE.Vector3(0.22, 1.0, -0.42).normalize() },
-      uWM: { value: wmTex }, uWMAmt: { value: 1 }, uWMDist: { value: 16 }, uWMWater: { value: 0.135 },
+      uWM: { value: wmTex }, uWMAmt: { value: 1 }, uWMDist: { value: 16 }, uWMWater: { value: tc.water },
       uWMSize: { value: new THREE.Vector2(8, 8 / this.wmAspect) }, uWMOff: { value: new THREE.Vector3() },
       uTorchO: { value: new THREE.Vector3() }, uTorchD: { value: new THREE.Vector3(0, 0, -1) },
       uTorch: { value: 0 }, uTorchCos: { value: Math.cos(0.3) }, uTorchCol: { value: C('#c9d6fc') },
@@ -126,13 +145,16 @@ export class World {
 
     // ---------- Espèces ----------
     this.clown = new Clownfish();
-    this.anemone = new Anemone({ count: mobile ? 220 : 320 });
+    this.anemone = new Anemone({ count: mobile ? 1000 : 1700 });
+    this.bubbles = new Bubbles({ max: mobile ? 200 : 360 });
+    this.reef = new ReefFish({ max: 30 });
+    this.ray = new THREE.Raycaster(); this.ndc = new THREE.Vector2(); this.ptrPrev = null; this.ptrSpeed = 0; this.mouseAmt = 0; this.bubAcc = 0; this.fishCD = 0;
     this.horse = new Seahorse();
     this.manta = new Manta();
     this.jelly = new Jellyfish({ tentacles: mobile ? 48 : 72 });
     this.ticket = new TicketRocks();
     this.snow = new Snow({ count: mobile ? 900 : 1800 });
-    this.scene.add(this.snow.points);
+    this.scene.add(this.snow.points, this.bubbles.points, this.reef.mesh);
 
     // groupes par écran : [texte, animal, décor]
     const mk = () => { const g = new THREE.Group(); this.scene.add(g); return g; };
@@ -190,10 +212,11 @@ export class World {
     this.tanF = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
     this.WU.uTanF.value = this.tanF;
     const visW = 2 * this.WU.uWMDist.value * this.tanF * (w / h);
-    const W = Math.min(7.6, visW * (w < 700 ? 0.84 : 0.5));
+    const W = Math.min(7.6, visW * (w < 700 ? 0.86 : 0.57));
     this.WU.uWMSize.value.set(W, W / this.wmAspect);
     this.setBgScale(this.bgScale, true);
     this.snow.U.uPR.value = dpr * (h / 900);
+    this.bubbles.U.uScale.value = dpr * h / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)));
     this.snow.U.uTanF.value = this.tanF; this.snow.U.uAsp.value = w / h;
     // textes : redessinés à la taille de l'écran
     this.portrait = w / h < .9;
@@ -284,6 +307,15 @@ export class World {
     this.snow.points.visible = st.camH < 0;
     this.snow.U.uBright.value = .6 + .6 * smooth(30, 300, depth);
 
+    // vitesse du pointeur (px/s)
+    if (st.pointer.active) {
+      if (this.ptrPrev) { const v = Math.hypot(st.pointer.x - this.ptrPrev.x, st.pointer.y - this.ptrPrev.y) / Math.max(dt, .001); this.ptrSpeed = lerp(this.ptrSpeed, v, 1 - Math.exp(-dt * 12)); }
+      this.ptrPrev = { x: st.pointer.x, y: st.pointer.y };
+    } else { this.ptrPrev = null; this.ptrSpeed = 0; }
+    this.bubbles.U.uTint.value.copy(this.waterCols[0]).lerp(P.white, .55);
+    this.bubbles.update(dt, time);
+    this.reef.update(dt, time);
+
     // ---------- Écrans ----------
     for (let i = 0; i < this.screens.length; i++) this.layoutScreen(this.screens[i], st.screens[i], st, i);
 
@@ -325,20 +357,22 @@ export class World {
     const look = { x: st.px, y: st.py };
 
     if (s.key === 'clown') {
-      const z = -4.5, zD = -5.0;
-      const ax = port ? .12 : .4, ay = port ? -.2 : -.1;
-      // anémone (décor) : un peu plus rapide que le texte
-      this.anemone.group.position.set(this.wx(ax, zD), this.wy(ay - .42 + (g + drift) * T * 1.12, zD), zD);
-      this.anemone.group.rotation.set(.38, -.4, .04);
-      this.anemone.group.scale.setScalar(port ? .85 : 1.1);
-      // poisson : arrive à la nage par la droite, plane dans les tentacules, puis file vers le haut à gauche
-      const fx = ax - .19 + ent * .9 - ext * .5, fy = ay - .05 + (g + drift) * T * 1.22 + ext * .25 + bob * 3;
+      const z = -4.3, zD = -7;
+      // anémone géante : déborde à droite, occupe toute la hauteur et la moitié de la largeur
+      const S = port ? 4.2 : 6.4;
+      const ax = port ? 1.05 : 1.12, ay = port ? -.95 : -1.06;
+      this.anemone.group.position.set(this.wx(ax, zD), this.wy(ay + (g + drift) * T * 1.12, zD), zD);
+      this.anemone.group.rotation.set(.16, -.3, .14);
+      this.anemone.group.scale.set(S, S, S * .42);
+      // poisson : arrive à la nage par la droite, plane au bord de l'anémone, puis file vers le haut à gauche
+      const fx = (port ? .05 : .16) + ent * .9 - ext * .5, fy = (port ? -.25 : -.06) + (g + drift) * T * 1.22 + ext * .25 + bob * 3;
       this.clownPivot.position.set(this.wx(fx, z), this.wy(fy, z), z);
       this.clownPivot.scale.setScalar(port ? .85 : 1.25);
       this.clownPivot.rotation.set(-.04 + look.y * .08, Math.PI - .3 + look.x * .3 + ext * .3, -ext * .35 + Math.sin(time * .6) * .03);
       this.clown.update(time, { swim: Math.max(ent, ext) + H * .2, turn: Math.sin(time * .4) * .15 + look.x * .2, hover: H });
       const fl = this.clownPivot.getWorldPosition(new THREE.Vector3());
       this.anemone.update(time, { sway: Math.sin(time * .3) * .6, fishLocal: this.anemone.group.worldToLocal(fl) });
+      this.anemoneInteract(st, dt);
     } else if (s.key === 'horse') {
       const z = -4.6;
       const hx = port ? -.22 : -.42, hy = port ? -.3 : -.04;
@@ -377,6 +411,34 @@ export class World {
       this.ticket.group.rotation.set(.25 + look.y * .06, -.35 + look.x * .2 + ent * .8 - ext * .5, .05 + ent * .2);
       this.ticket.group.scale.setScalar(port ? .72 : 1);
       this.ticket.update(time, { hover: H > .5 ? 1 : H * 1.4, dt });
+    }
+  }
+
+  // Main dans le buisson : les tentacules s'écartent, des bulles s'échappent,
+  // et un passage rapide fait fuir un petit banc de poissons.
+  anemoneInteract(st, dt) {
+    const ptr = st.pointer;
+    let hit = null;
+    if (ptr.active) {
+      this.ndc.set(ptr.x / this.w * 2 - 1, -(ptr.y / this.h) * 2 + 1);
+      this.ray.setFromCamera(this.ndc, this.camera);
+      hit = this.anemone.pointer(this.ray.ray, this.mouseAmt);
+    } else this.anemone.pointer(this.ray.ray, this.mouseAmt);
+    this.mouseAmt = lerp(this.mouseAmt, hit ? 1 : 0, 1 - Math.exp(-dt * (hit ? 7 : 2.5)));
+    const sp = this.ptrSpeed;
+    if (hit) {
+      // bulles : un filet au repos, une gerbe quand on remue
+      this.bubAcc += dt * (1.2 + Math.min(sp, 3000) * .03);
+      const n = Math.floor(this.bubAcc); this.bubAcc -= n;
+      if (n) this.bubbles.emit(hit, Math.min(n, 30), .25 + Math.min(sp, 2000) / 4000);
+      this.fishCD -= dt;
+      if (sp > 1100 && this.fishCD <= 0) {
+        const away = hit.clone().sub(this.anemone.group.getWorldPosition(new THREE.Vector3())).setY(0).normalize();
+        away.x = Math.min(away.x, -.3); away.y = .35; away.z = Math.max(away.z, .25);
+        this.reef.burst(hit, away.normalize(), 3 + Math.floor(Math.random() * 4));
+        this.bubbles.emit(hit, 18, .4);
+        this.fishCD = .45;
+      }
     }
   }
 

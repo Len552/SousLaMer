@@ -5,8 +5,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { worldVert, worldFrag } from './shaders.js?v=26';
-import { LU, Ambient, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, Ticket, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=26';
+import { worldVert, worldFrag } from './shaders.js?v=27';
+import { LU, Ambient, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, Ticket, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=27';
 
 const C = (h) => new THREE.Color(h);
 // palette imposée et dégradés entre ses couleurs
@@ -473,7 +473,7 @@ export class World {
     G.uExpo.value = under ? lerp(.9, 1.05, deep) : .95;
     G.uContrast.value = under ? lerp(1.14, 1.22, deep) : 1.12;
     G.uSat.value = under ? lerp(.9, 1, deep) : .94;
-    G.uGrain.value = lerp(.014, .022, deep) * (this.level >= 2 ? 1 : .5);
+    G.uGrain.value = lerp(.005, .009, deep) * (this.level >= 2 ? 1 : .5);
     G.uHigh.value.setRGB(.96, .97, 1);
   }
 

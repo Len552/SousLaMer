@@ -238,9 +238,10 @@ vec3 renderUnder(vec3 rd, float lensDepth){
   // rayons de lumière volumétriques (projection des caustiques le long du soleil réfracté)
   if(uRays > 0.){
     float acc = 0.;
-    float jit = hash12(gl_FragCoord.xy + fract(uTime) * 61.);
-    float stepL = (.9 + D * .002) * 1.3;
-    for(int i = 0; i < 20; i++){
+    // échantillonnage régulier, sans tirage aléatoire par pixel : ni fourmillement ni motif de bruit
+    float jit = .5;
+    float stepL = (.9 + D * .002) * 1.3 * 20. / 26.;
+    for(int i = 0; i < 26; i++){
       float s = (float(i) + jit) * stepL;
       vec3 p = rd * s; p.y -= D;
       float k = (-p.y) / uSunDirU.y;      // distance jusqu'à la surface le long du rayon solaire

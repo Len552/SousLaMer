@@ -1,4 +1,4 @@
-import { World, SCREENS } from './world.js?v=33';
+import { World, SCREENS } from './world.js?v=34';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -173,7 +173,7 @@ function placeChapters() {
     const w = el.offsetWidth;
     const x = Math.round(el.dataset.align === 'right' ? r.r - w : r.l), y = Math.round(r.t);
     if (x !== st.x || y !== st.y) { el.style.transform = `translate3d(${x}px,${y}px,0)`; st.x = x; st.y = y; }
-    const th = Math.round(r.b - r.t + 28);
+    const th = Math.round(r.b - r.t + 2);   // même écart que surtitre → titre
     if (th !== st.th) { el.style.setProperty('--th', th + 'px'); st.th = th; }
     // l'encart apparaît pendant la lévitation du titre
     const on = r.p > r.A - .1 && r.p < r.B + .08;

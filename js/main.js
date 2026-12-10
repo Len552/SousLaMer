@@ -1,4 +1,4 @@
-import { World, SCREENS } from './world.js?v=37';
+import { World, SCREENS } from './world.js?v=39';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -117,7 +117,7 @@ function showNote(n, c) {
 function hideNote(n) {
   n.on = false; n.t.forEach(clearTimeout); n.t = [];
   n.el.classList.remove('open');
-  n.t.push(setTimeout(() => n.el.classList.remove('on'), 300));
+  n.t.push(setTimeout(() => n.el.classList.remove('on'), 160));
 }
 // l'encart suit doucement l'animal
 function placeNote(n, c) {
@@ -185,6 +185,7 @@ function placeChapters() {
     if (dmid < best) { best = dmid; active = i; }
   }
   railLinks.forEach((a, i) => a.classList.toggle('on', i === active));
+  window.__scene = active;   // lu par l'ambiance sonore
   // note : apparaît à l'interaction, disparaît 1 s après que le pointeur a quitté l'élément
   const now = performance.now();
   let cue = null;

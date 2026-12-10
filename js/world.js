@@ -6,8 +6,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { worldVert, worldFrag, wmOverlayVert, wmOverlayFrag } from './shaders.js?v=37';
-import { LU, Ambient, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, Ticket, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=37';
+import { worldVert, worldFrag, wmOverlayVert, wmOverlayFrag } from './shaders.js?v=39';
+import { LU, Ambient, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, Ticket, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=39';
 
 const C = (h) => new THREE.Color(h);
 // palette imposée et dégradés entre ses couleurs
@@ -444,6 +444,8 @@ export class World {
       if (q) {
         this.trailAcc += Math.hypot(P0.x - q.x, P0.y - q.y) / 26;
         const n = Math.min(Math.floor(this.trailAcc), 6); this.trailAcc -= Math.floor(this.trailAcc);
+        // le son des bulles ne suit que les gerbes nées d'un geste rapide
+        if (n && this.ptrSpeed > 900) window.__oceanSound?.bubbles(n, P0.x / this.w * 2 - 1, this.ptrSpeed);
         for (let k = 1; k <= n; k++) {
           const f = k / n, x = lerp(q.x, P0.x, f), y = lerp(q.y, P0.y, f);
           this.ndc.set(x / this.w * 2 - 1, -(y / this.h) * 2 + 1);
@@ -762,12 +764,14 @@ export class World {
       const n = Math.floor(this.bubAcc); this.bubAcc -= n;
       const hl = hit.clone().sub(this.fxOff);
       if (n) this.bubbles.emit(hl, Math.min(n, 30), .25 + Math.min(sp, 2000) / 4000);
+      if (n && sp > 900) window.__oceanSound?.bubbles(Math.min(n, 6), ptr.x / this.w * 2 - 1, sp);
       this.fishCD -= dt;
       if (sp > 1100 && this.fishCD <= 0) {
         const away = hit.clone().sub(this.anemone.group.getWorldPosition(new THREE.Vector3())).setY(0).normalize();
         away.x = Math.min(away.x, -.3); away.y = .35; away.z = Math.max(away.z, .25);
         this.reef.burst(hl, away.normalize(), 3 + Math.floor(Math.random() * 4));
         this.bubbles.emit(hl, 18, .4);
+        window.__oceanSound?.bubbles(8, ptr.x / this.w * 2 - 1, sp);
         this.fishCD = .45;
       }
     }

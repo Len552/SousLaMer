@@ -6,8 +6,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { worldVert, worldFrag, wmOverlayVert, wmOverlayFrag } from './shaders.js?v=41';
-import { LU, Ambient, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, Ticket, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=41';
+import { worldVert, worldFrag, wmOverlayVert, wmOverlayFrag } from './shaders.js?v=42';
+import { LU, Ambient, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, Ticket, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=42';
 
 const C = (h) => new THREE.Color(h);
 // palette imposée et dégradés entre ses couleurs
@@ -808,8 +808,8 @@ export class World {
       // à droite du milieu de la queue, en la chevauchant
       for (const h of [this.horse, this.horse2]) anchor(h.group, .06, .2, 0, [-18, 0, 0, .5]);
     }
-    else if (s.key === 'manta') { at(this.mantaHead); anchor(this.manta.group, -.8, 0, -.2, [0, -18, .35, 0]); }   // sous l'aile gauche
-    else if (s.key === 'jelly') { at(this.jelly.group, 0, -1.6, 0); act = act || this.jPush > .4; anchor(this.jelly.group, .9, -3.4, 0, [-40, 0, 0, .4]); }   // bout des tentacules, en bas à droite
+    else if (s.key === 'manta') { at(this.mantaHead); anchor(this.manta.group, -.8, 0, -.2, [0, 8, .2, 0]); }   // sous l'aile gauche
+    else if (s.key === 'jelly') { at(this.jelly.group, 0, -1.6, 0); act = act || this.jPush > .4; anchor(this.jelly.group, .9, -3.4, 0, [-40, -60, 0, .4]); }   // bout des tentacules, en bas à droite
     else at(this.ticket.group);
     return { pts, act, anchors };
   }

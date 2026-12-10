@@ -6,8 +6,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { worldVert, worldFrag, wmOverlayVert, wmOverlayFrag } from './shaders.js?v=42';
-import { LU, Ambient, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, Ticket, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=42';
+import { worldVert, worldFrag, wmOverlayVert, wmOverlayFrag } from './shaders.js?v=43';
+import { LU, Ambient, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, Ticket, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=43';
 
 const C = (h) => new THREE.Color(h);
 // palette imposée et dégradés entre ses couleurs
@@ -49,9 +49,7 @@ const AMB = {
   manta: [
     { kind: 4, nx: .55, ny: .45, z: -19, size: 16, sp: .75, blur: .8, a: .3, seed: 7, asp: 1.5 },
   ],
-  jelly: [
-    { kind: 3, nx: 1.0, ny: -.98, z: -3.2, size: 2.4, sp: 1.45, blur: .9, a: .36, seed: 12, c2: '#86ACFF' },
-  ],
+  jelly: [],
   ticket: [
     { kind: 0, nx: .62, ny: -.75, z: -12, size: 3, sp: .95, blur: .6, a: .6, seed: 13 },
     { kind: 0, nx: 1.0, ny: -.72, z: -15, size: 2.6, sp: .9, blur: .7, a: .5, seed: 14 },

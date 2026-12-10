@@ -6,8 +6,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { worldVert, worldFrag, wmOverlayVert, wmOverlayFrag } from './shaders.js?v=34';
-import { LU, Ambient, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, Ticket, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=34';
+import { worldVert, worldFrag, wmOverlayVert, wmOverlayFrag } from './shaders.js?v=35';
+import { LU, Ambient, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, Ticket, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=35';
 
 const C = (h) => new THREE.Color(h);
 // palette imposée et dégradés entre ses couleurs
@@ -754,6 +754,7 @@ export class World {
     } else this.anemone.pointer(null, this.mouseAmt, dt);
     // les tentacules s'écartent sans brusquerie et reviennent lentement
     this.mouseAmt = lerp(this.mouseAmt, hit ? 1 : 0, 1 - Math.exp(-dt * (hit ? 3.5 : .9)));
+    this.anHit = !!hit;
     const sp = this.ptrSpeed;
     if (hit) {
       // bulles : un filet au repos, une gerbe quand on remue
@@ -794,7 +795,7 @@ export class World {
     const s = this.screens[i], pts = [], v = this.v2 || (this.v2 = new THREE.Vector3());
     const at = (o, x = 0, y = 0, z = 0) => { o.updateMatrixWorld(); v.set(x, y, z).applyMatrix4(o.matrixWorld).project(this.camera); pts.push({ x: (v.x * .5 + .5) * this.w, y: (-v.y * .5 + .5) * this.h }); };
     let act = s.hover > .45;
-    if (s.key === 'clown') { at(this.clownPivot); at(this.anemone.group, -.6, .4, .3); act = act || this.mouseAmt > .45; }
+    if (s.key === 'clown') { at(this.clownPivot); at(this.anemone.group, -.6, .4, .3); act = act || this.anHit; }
     else if (s.key === 'horse') { pts.push(this.horseHit(this.horse), this.horseHit(this.horse2)); act = act || this.h2hover > .45; }
     else if (s.key === 'manta') at(this.mantaHead);
     else if (s.key === 'jelly') { at(this.jelly.group, 0, -1.6, 0); act = act || this.jPush > .4; }

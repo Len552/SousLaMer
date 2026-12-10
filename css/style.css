@@ -185,50 +185,46 @@ body.compact .x b:nth-child(3){transform:translateY(5px) scaleX(.9)}
 .chap[data-align="right"] .eyebrow__rule{background:linear-gradient(270deg,var(--mist),rgba(134,172,255,0))}
 .eyebrow__d{color:rgba(255,255,255,.48);font-variant-numeric:tabular-nums}
 .panel{position:relative;margin-top:var(--th,200px);pointer-events:auto}
-.panel__lead{font-size:19px;line-height:24px;font-weight:300;letter-spacing:-.005em;text-shadow:0 1px 16px rgba(1,3,16,.45)}
+.panel__lead{font-size:23px;line-height:28px;font-weight:300;letter-spacing:-.005em;text-shadow:0 1px 16px rgba(1,3,16,.45)}
 
-/* note scientifique : encart à angles vifs, ligne fine bleu vif tracée par une « étoile filante » */
-.note{position:relative;display:inline-grid;grid-template-columns:40px minmax(0,1fr);gap:14px;align-items:start;margin-top:24px;padding:16px 20px 16px 16px;max-width:380px;text-align:left;vertical-align:top;
-  background:rgba(1,3,16,0);-webkit-backdrop-filter:blur(0);backdrop-filter:blur(0);
-  transition:background 1s var(--ease) .95s,-webkit-backdrop-filter 1s var(--ease) .95s,backdrop-filter 1s var(--ease) .95s}
-.note__line{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
-.note__line rect{fill:none;stroke-width:1;shape-rendering:crispEdges}
-.note__base{stroke:#0021FF;opacity:.95;stroke-dasharray:var(--P,1000px) var(--P,1000px);stroke-dashoffset:var(--P,1000px);
-  transition:stroke-dashoffset .9s var(--io) .95s}
-.note__c{opacity:0}
-.note__c1{stroke:var(--magenta);stroke-width:1.5}
-.note__c2{stroke:var(--mist);stroke-width:1.5}
-.note__c3{stroke:var(--lime);stroke-width:2;filter:drop-shadow(0 0 3px rgba(178,255,0,.9))}
-.note__ico{display:grid;place-items:center;width:40px;height:40px;color:var(--mist);opacity:0;
-  transform:translateX(var(--cx,0px)) scale(.3) rotate(-70deg);
-  transition:opacity .4s var(--ease) .75s,transform .55s var(--ease) .35s}
-.note__ico::before{content:"";position:absolute;inset:0;border:1px solid rgba(134,172,255,.28)}
-.note__ico{position:relative}
-.note__ico .ico{width:22px;height:22px}
-.note__txt{opacity:0;clip-path:inset(0 100% 0 0);transform:translateX(-8px);
-  transition:opacity .35s var(--ease),clip-path .45s var(--io),transform .45s var(--io)}
+/* note scientifique : posée à côté de l'animal, reliée par un trait fin ; encart à angles vifs.
+   Apparition : l'icône surgit dans un carré, puis le carré s'agrandit et dévoile la légende */
+.notes{position:fixed;inset:0;z-index:4;pointer-events:none}
+.note{position:absolute;left:0;top:0;visibility:hidden}
+.note.on{visibility:visible}
+.note__lead{position:absolute;left:0;top:0;height:1px;width:var(--len,0px);transform-origin:0 50%;transform:rotate(var(--ang,0deg)) scaleX(0);
+  background:linear-gradient(90deg,rgba(134,172,255,.9),rgba(0,33,255,.9));transition:transform .25s var(--io)}
+.note__lead::before{content:"";position:absolute;left:-3px;top:-3px;width:7px;height:7px;border-radius:50%;background:var(--mist);box-shadow:0 0 10px rgba(134,172,255,.9)}
+.note.on .note__lead{transform:rotate(var(--ang,0deg)) scaleX(1);transition:transform .4s var(--io)}
+.note__box{position:absolute;left:0;top:0;width:56px;height:56px;overflow:hidden;border:1px solid #0021FF;
+  background:rgba(1,3,16,.62);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+  opacity:0;transform:scale(.5);transform-origin:28px 28px;
+  transition:opacity .2s var(--ease) .1s,transform .25s var(--io) .1s,width .3s var(--io),height .3s var(--io)}
+.note.right .note__box{transform-origin:calc(100% - 28px) 28px}
+.note.on .note__box{opacity:1;transform:none;transition:opacity .35s var(--ease) .3s,transform .5s cubic-bezier(.3,1.4,.5,1) .3s,width .3s var(--io),height .3s var(--io)}
+.note.open .note__box{width:var(--w,340px);height:var(--h,120px);transition:width .6s var(--io),height .6s var(--io)}
+.note.right .note__box{left:auto;right:0}
+.note__ico{position:absolute;left:15px;top:15px;width:24px;height:24px;color:var(--mist);opacity:0;transform:scale(.4) rotate(-80deg);
+  transition:opacity .15s,transform .2s var(--io)}
+.note.right .note__ico{left:auto;right:15px}
+.note.on .note__ico{opacity:1;transform:none;transition:opacity .4s var(--ease) .45s,transform .6s cubic-bezier(.3,1.5,.5,1) .45s}
+.note__ico .ico{width:24px;height:24px}
+.note__txt{position:absolute;left:54px;top:15px;width:262px;text-align:left;opacity:0;transform:translateX(-6px);transition:opacity .15s,transform .2s}
+.note.right .note__txt{left:16px}
+.note.open .note__txt{opacity:1;transform:none;transition:opacity .45s var(--ease) .3s,transform .6s var(--io) .3s}
 .note__k{font-size:12px;line-height:16px;font-weight:500;letter-spacing:.16em;text-transform:uppercase;color:var(--mist);margin:2px 0 4px}
 .note__v{font-size:15px;line-height:22px;font-weight:300;color:rgba(255,255,255,.88)}
-/* apparition : contour tracé + fond qui s'opacifie, icône animée, puis l'icône glisse et dévoile la légende */
-.note.on{background:rgba(1,3,16,.58);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
-  transition:background 1.3s linear,-webkit-backdrop-filter 1.3s linear,backdrop-filter 1.3s linear}
-.note.on .note__base{stroke-dashoffset:0;transition:stroke-dashoffset 1.3s var(--io)}
-.note.on .note__ico{opacity:1;transform:translateX(var(--cx,0px)) scale(1) rotate(0);
-  transition:opacity .45s var(--ease) .2s,transform .7s cubic-bezier(.3,1.5,.5,1) .2s}
-.note.on.slid .note__ico{transform:none;transition:transform .7s var(--io)}
-.note.on.slid .note__txt{opacity:1;clip-path:inset(0 0 0 0);transform:none;
-  transition:opacity .5s var(--ease) .15s,clip-path .8s var(--io) .15s,transform .8s var(--io) .15s}
 
-/* halos : une lueur respire régulièrement sur ce que l'on peut toucher */
+/* halos : une lueur discrète respire régulièrement sur ce que l'on peut toucher, puis se dissout dans le flou */
 .cues{position:fixed;inset:0;z-index:2;pointer-events:none}
-.cue{position:absolute;left:0;top:0;width:160px;height:160px;margin:-80px 0 0 -80px;opacity:0;transition:opacity 1.2s var(--ease)}
+.cue{position:absolute;left:0;top:0;width:150px;height:150px;margin:-75px 0 0 -75px;opacity:0;transition:opacity 1.2s var(--ease)}
 .cue.on{opacity:1}
-.cue::before,.cue::after{content:"";position:absolute;inset:0;border-radius:50%;animation:cue 5s var(--ease) infinite;animation-delay:inherit}
-.cue::before{background:radial-gradient(closest-side,rgba(255,255,255,.3),rgba(134,172,255,.22) 45%,transparent);mix-blend-mode:screen}
-.cue::after{inset:22px;box-shadow:0 0 0 1px rgba(178,255,0,.75),0 0 16px rgba(178,255,0,.35),inset 0 0 14px rgba(178,255,0,.2)}
-.cue+.cue{animation-delay:-2.5s}
-.cue+.cue::before,.cue+.cue::after{animation-delay:-2.5s}
-@keyframes cue{0%{transform:scale(.35);opacity:0}22%{opacity:1}62%{transform:scale(1.1);opacity:0}100%{transform:scale(1.1);opacity:0}}
+.cue::before,.cue::after{content:"";position:absolute;inset:0;border-radius:50%;animation:cue 5.5s var(--ease) infinite;animation-delay:inherit}
+.cue::before{background:radial-gradient(closest-side,rgba(255,255,255,.16),rgba(134,172,255,.12) 45%,transparent);mix-blend-mode:screen}
+.cue::after{inset:24px;box-shadow:0 0 0 1px rgba(178,255,0,.42),0 0 14px rgba(178,255,0,.18)}
+.cue+.cue{animation-delay:-2.7s}
+.cue+.cue::before,.cue+.cue::after{animation-delay:-2.7s}
+@keyframes cue{0%{transform:scale(.4);opacity:0;filter:blur(1px)}22%{opacity:.75;filter:blur(0)}48%{opacity:.4;filter:blur(3px)}66%{transform:scale(1.12);opacity:0;filter:blur(12px)}100%{transform:scale(1.12);opacity:0;filter:blur(12px)}}
 
 .actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}
 .chap[data-align="right"] .actions{justify-content:flex-end}
@@ -309,7 +305,7 @@ body.hover-ticket{cursor:pointer}
 }
 @media (max-width:1100px){.rail{display:none}}
 @media (max-width:640px){
-  .panel__lead{font-size:16px;line-height:21px}.note{margin-top:18px}
+  .panel__lead{font-size:18px;line-height:23px}
   .gauge__k{display:none}
 
   :root{--pad:20px}
@@ -331,7 +327,7 @@ body.hover-ticket{cursor:pointer}
 .no-gl #spacer{display:none}
 
 @media (prefers-reduced-motion:reduce){.cue::before,.cue::after{animation:none}.cue{display:none}}
-.no-gl .chap{position:static;visibility:visible;width:auto;margin:0 0 40vh}.no-gl .chap .eyebrow,.no-gl .panel__lead,.no-gl .actions,.no-gl .note__ico,.no-gl .note__txt{opacity:1;transform:none;filter:none;clip-path:none}.no-gl .eyebrow{position:static;margin-bottom:16px}.no-gl .panel{margin-top:16px}
+.no-gl .chap{position:static;visibility:visible;width:auto;margin:0 0 40vh}.no-gl .chap .eyebrow,.no-gl .panel__lead,.no-gl .actions{opacity:1;transform:none;filter:none}.no-gl .notes{display:none}.no-gl .eyebrow{position:static;margin-bottom:16px}.no-gl .panel{margin-top:16px}
 
 /* Bouton son : pastille de verre discrète en bas à gauche */
 .snd{position:fixed;z-index:6;left:var(--pad);bottom:16px;display:flex;align-items:center;gap:10px;height:40px;padding:0 18px 0 15px;

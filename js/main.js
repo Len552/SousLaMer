@@ -1,4 +1,4 @@
-import { World, SCREENS } from './world.js?v=34';
+import { World, SCREENS } from './world.js?v=35';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -91,40 +91,46 @@ new IntersectionObserver((es) => es.forEach(en => en.isIntersecting && infos.cla
 // ---------- Interface des chapitres ----------
 const chaps = [...document.querySelectorAll('.chap')];
 const chapState = chaps.map(() => ({ x: -1, y: -1, th: -1, vis: false, in: false }));
-// ---------- Notes scientifiques : révélées quand on interagit avec l'animal ----------
-const notes = chaps.map((c) => {
-  const el = c.querySelector('.note');
-  return el && { el, rects: [...el.querySelectorAll('rect')], ico: el.querySelector('.note__ico'), on: false, last: 0, timers: [], anims: [] };
+// ---------- Notes scientifiques : à côté de l'animal avec lequel on interagit ----------
+const notes = chaps.map((_, i) => {
+  const el = document.querySelector(`.note[data-i="${i}"]`);
+  return el && { el, txt: el.querySelector('.note__txt'), lead: el.querySelector('.note__lead'), on: false, last: 0, k: 0, x: 0, y: 0, W: 334, H: 90, side: 1, lift: 0, t: [] };
 });
-function sizeNote(n) {
-  const w = n.el.offsetWidth, h = n.el.offsetHeight, P = 2 * (w - 1 + h - 1);
-  for (const r of n.rects) { r.setAttribute('x', .5); r.setAttribute('y', .5); r.setAttribute('width', w - 1); r.setAttribute('height', h - 1); }
-  n.el.style.setProperty('--P', P + 'px');
-  // l'icône apparaît d'abord au centre de l'encart, puis glisse à sa place
-  const ib = n.ico.offsetLeft + n.ico.offsetWidth / 2;
-  n.el.style.setProperty('--cx', Math.round(w / 2 - ib) + 'px');
-  return P;
-}
-function showNote(n) {
-  n.on = true; n.timers.forEach(clearTimeout); n.anims.forEach((a) => a.cancel()); n.anims = [];
-  const P = sizeNote(n);
+const RM = innerWidth > 1100 ? 110 : 24;   // marge droite : le rail de profondeur
+function showNote(n, c) {
+  n.on = true; n.t.forEach(clearTimeout); n.t = [];
+  // point d'ancrage : l'élément le plus proche du pointeur ; l'encart se place du côté où il a la place
+  let best = 1e9; c.pts.forEach((p, k) => { const d = Math.hypot(p.x - ptr.x, p.y - ptr.y); if (d < best) { best = d; n.k = k; } });
+  const p = c.pts[n.k];
+  n.H = Math.max(56, n.txt.offsetHeight + 30);
+  n.el.style.setProperty('--w', n.W + 'px'); n.el.style.setProperty('--h', n.H + 'px');
+  // de préférence du côté opposé au texte du chapitre, sinon là où il y a la place
+  const pref = chaps[+n.el.dataset.i].dataset.align === 'right' ? -1 : 1, room = (sd) => sd > 0 ? p.x + 110 + n.W < innerWidth - RM : p.x - 110 - n.W > 24;
+  // pas la place de ce côté : on reste du même côté mais au-dessus du sujet (jamais sur le texte)
+  n.side = pref; n.lift = room(pref) ? 0 : 1;
+  n.el.classList.toggle('right', n.side < 0);
+  n.fresh = true; placeNote(n, c);
   void n.el.offsetWidth;
   n.el.classList.add('on');
-  // étoile filante : trois traits superposés (magenta, bleu, vert) dont la tête fait le tour une seule fois
-  const comet = [[.2, .4], [.1, .7], [.04, 1]];
-  n.rects.slice(1).forEach((r, k) => {
-    const L = P * comet[k][0];
-    r.style.strokeDasharray = `${L}px ${P}px`;
-    if (r.animate && !reduced) n.anims.push(r.animate([
-      { strokeDashoffset: `${L}px`, opacity: 0 }, { opacity: comet[k][1], offset: .08 }, { opacity: comet[k][1], offset: .86 }, { strokeDashoffset: `${L - P}px`, opacity: 0 },
-    ], { duration: 1300, easing: 'cubic-bezier(.65,0,.35,1)', fill: 'forwards' }));
-  });
-  n.timers.push(setTimeout(() => n.el.classList.add('slid'), 1050));
+  n.t.push(setTimeout(() => n.el.classList.add('open'), 900));
 }
 function hideNote(n) {
-  n.on = false; n.timers.forEach(clearTimeout); n.anims.forEach((a) => a.cancel()); n.anims = [];
-  n.el.classList.remove('slid');
-  n.timers.push(setTimeout(() => n.el.classList.remove('on'), 380));
+  n.on = false; n.t.forEach(clearTimeout); n.t = [];
+  n.el.classList.remove('open');
+  n.t.push(setTimeout(() => n.el.classList.remove('on'), 300));
+}
+// l'encart suit doucement l'animal ; un trait fin le relie au point d'ancrage
+function placeNote(n, c) {
+  const p = c.pts[n.k] || c.pts[0]; if (!p) return;
+  let tx = p.x + n.side * 110, ty = p.y - 130 - n.lift * 100;
+  tx = n.side > 0 ? Math.min(tx, innerWidth - n.W - RM) : Math.max(tx, n.W + 24);
+  ty = clamp(ty, 84, innerHeight - n.H - 72);
+  if (n.fresh) { n.x = tx; n.y = ty; n.fresh = false; } else { n.x = lerp(n.x, tx, .12); n.y = lerp(n.y, ty, .12); }
+  n.el.style.transform = `translate3d(${Math.round(n.x)}px,${Math.round(n.y)}px,0)`;
+  const dx = p.x - n.x, dy = p.y - n.y, ex = 0, ey = 28;
+  const len = Math.max(0, Math.hypot(ex - dx, ey - dy) - 2), ang = Math.atan2(ey - dy, ex - dx) * 180 / Math.PI;
+  n.lead.style.left = dx + 'px'; n.lead.style.top = dy + 'px';
+  n.lead.style.setProperty('--len', len + 'px'); n.lead.style.setProperty('--ang', ang + 'deg');
 }
 const cueEls = [...document.querySelectorAll('.cue')];
 let lastAct = 0;
@@ -191,8 +197,9 @@ function placeChapters() {
     if (!st.in) { if (n.on) hideNote(n); continue; }
     const c = world.cues(i);
     if (i === active) cue = c;
-    if (c.act) { n.last = now; lastAct = now; if (!n.on) showNote(n); }
+    if (c.act) { n.last = now; lastAct = now; if (!n.on) showNote(n, c); }
     else if (n.on && now - n.last > 3000) hideNote(n);
+    if (n.on || n.el.classList.contains('on')) placeNote(n, c);
   }
   // halos : seulement quand l'écran est posé et que l'on n'interagit pas
   const showCue = cue && active >= 0 && chapState[active].in && !(notes[active] && notes[active].on) && now - lastAct > 2500;

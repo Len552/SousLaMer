@@ -198,18 +198,18 @@ body.compact .x b:nth-child(3){transform:translateY(5px) scaleX(.9)}
   opacity:0;transform:scale(.5);transform-origin:28px 28px;
   transition:opacity .2s var(--ease) .1s,transform .25s var(--io) .1s,width .3s var(--io),height .3s var(--io)}
 .note.right .note__box{left:auto;right:0;transform-origin:calc(100% - 28px) 28px}
-.note.on .note__box{opacity:1;transform:none;transition:opacity .35s var(--ease),transform .5s cubic-bezier(.3,1.4,.5,1),width .3s var(--io),height .3s var(--io)}
-.note.open .note__box{width:var(--w,340px);height:var(--h,120px);transition:width .6s var(--io),height .6s var(--io)}
+.note.on .note__box{opacity:1;transform:none;transition:opacity .22s var(--ease),transform .32s cubic-bezier(.3,1.4,.5,1),width .3s var(--io),height .3s var(--io)}
+.note.open .note__box{width:var(--w,340px);height:var(--h,120px);transition:width .38s var(--io),height .38s var(--io)}
 .note__ico{position:absolute;left:15px;top:15px;width:24px;height:24px;color:var(--mist);opacity:0;transform:scale(.4) rotate(-80deg);
   transition:opacity .15s,transform .2s var(--io)}
-.note.on .note__ico{opacity:1;transform:none;transition:opacity .4s var(--ease) .15s,transform .6s cubic-bezier(.3,1.5,.5,1) .15s}
+.note.on .note__ico{opacity:1;transform:none;transition:opacity .25s var(--ease) .06s,transform .36s cubic-bezier(.3,1.5,.5,1) .06s}
 .note__ico .ico{width:24px;height:24px}
 .note__k{position:absolute;left:51px;top:19px;width:250px;white-space:nowrap;font-size:12px;line-height:16px;font-weight:500;letter-spacing:.16em;text-transform:uppercase;color:var(--mist);
   opacity:0;transform:translateX(-6px);transition:opacity .15s,transform .2s}
 .note__v{position:absolute;left:15px;top:51px;width:300px;text-align:left;font-size:15px;line-height:22px;font-weight:300;color:rgba(255,255,255,.88);
   opacity:0;transform:translateY(-4px);transition:opacity .15s,transform .2s}
-.note.open .note__k{opacity:1;transform:none;transition:opacity .45s var(--ease) .3s,transform .6s var(--io) .3s}
-.note.open .note__v{opacity:1;transform:none;transition:opacity .5s var(--ease) .42s,transform .6s var(--io) .42s}
+.note.open .note__k{opacity:1;transform:none;transition:opacity .3s var(--ease) .16s,transform .38s var(--io) .16s}
+.note.open .note__v{opacity:1;transform:none;transition:opacity .32s var(--ease) .24s,transform .38s var(--io) .24s}
 
 /* halos : une lueur discrète respire régulièrement sur ce que l'on peut toucher, puis se dissout dans le flou */
 .cues{position:fixed;inset:0;z-index:2;pointer-events:none}

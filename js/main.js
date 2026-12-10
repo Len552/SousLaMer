@@ -1,4 +1,4 @@
-import { World, SCREENS } from './world.js?v=36';
+import { World, SCREENS } from './world.js?v=37';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -112,7 +112,7 @@ function showNote(n, c) {
   n.fresh = true; placeNote(n, c);
   void n.el.offsetWidth;
   n.el.classList.add('on');
-  n.t.push(setTimeout(() => n.el.classList.add('open'), 900));
+  n.t.push(setTimeout(() => n.el.classList.add('open'), 380));
 }
 function hideNote(n) {
   n.on = false; n.t.forEach(clearTimeout); n.t = [];
@@ -185,7 +185,7 @@ function placeChapters() {
     if (dmid < best) { best = dmid; active = i; }
   }
   railLinks.forEach((a, i) => a.classList.toggle('on', i === active));
-  // note : apparaît à l'interaction, disparaît 3 s après que le pointeur a quitté l'élément
+  // note : apparaît à l'interaction, disparaît 1 s après que le pointeur a quitté l'élément
   const now = performance.now();
   let cue = null;
   for (let i = 0; i < chaps.length; i++) {
@@ -199,7 +199,7 @@ function placeChapters() {
     if (c.act) lastAct = now;
     if (!n) continue;
     if (c.act) { n.last = now; lastAct = now; if (!n.on) showNote(n, c); }
-    else if (n.on && now - n.last > 3000) hideNote(n);
+    else if (n.on && now - n.last > 1000) hideNote(n);
     if (n.on || n.el.classList.contains('on')) placeNote(n, c);
   }
   // halos : seulement quand l'écran est posé et que l'on n'interagit pas

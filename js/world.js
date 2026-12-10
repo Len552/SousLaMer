@@ -6,8 +6,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { worldVert, worldFrag, wmOverlayVert, wmOverlayFrag } from './shaders.js?v=32';
-import { LU, Ambient, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, Ticket, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=32';
+import { worldVert, worldFrag, wmOverlayVert, wmOverlayFrag } from './shaders.js?v=33';
+import { LU, Ambient, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, Ticket, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=33';
 
 const C = (h) => new THREE.Color(h);
 // palette imposée et dégradés entre ses couleurs
@@ -787,6 +787,19 @@ export class World {
     if (s.key === 'horse') { const c = this.horseHit(this.horse); r.x = c.x; cy = c.y; }
     const d = Math.hypot(ptr.x - r.x, ptr.y - cy);
     return d < R ? 1 - smooth(R * .6, R, d) : 0;
+  }
+
+  // éléments interactifs d'un écran : points à l'écran (halos) et interaction en cours (note scientifique)
+  cues(i) {
+    const s = this.screens[i], pts = [], v = this.v2 || (this.v2 = new THREE.Vector3());
+    const at = (o, x = 0, y = 0, z = 0) => { o.updateMatrixWorld(); v.set(x, y, z).applyMatrix4(o.matrixWorld).project(this.camera); pts.push({ x: (v.x * .5 + .5) * this.w, y: (-v.y * .5 + .5) * this.h }); };
+    let act = s.hover > .45;
+    if (s.key === 'clown') { at(this.clownPivot); at(this.anemone.group, -.6, .4, .3); act = act || this.mouseAmt > .45; }
+    else if (s.key === 'horse') { pts.push(this.horseHit(this.horse), this.horseHit(this.horse2)); act = act || this.h2hover > .45; }
+    else if (s.key === 'manta') at(this.mantaHead);
+    else if (s.key === 'jelly') { at(this.jelly.group, 0, -1.6, 0); act = act || this.jPush > .4; }
+    else at(this.ticket.group);
+    return { pts, act };
   }
 
   render() {

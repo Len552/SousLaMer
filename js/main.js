@@ -1,4 +1,4 @@
-import { World, SCREENS } from './world.js?v=32';
+import { World, SCREENS } from './world.js?v=33';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -91,6 +91,44 @@ new IntersectionObserver((es) => es.forEach(en => en.isIntersecting && infos.cla
 // ---------- Interface des chapitres ----------
 const chaps = [...document.querySelectorAll('.chap')];
 const chapState = chaps.map(() => ({ x: -1, y: -1, th: -1, vis: false, in: false }));
+// ---------- Notes scientifiques : révélées quand on interagit avec l'animal ----------
+const notes = chaps.map((c) => {
+  const el = c.querySelector('.note');
+  return el && { el, rects: [...el.querySelectorAll('rect')], ico: el.querySelector('.note__ico'), on: false, last: 0, timers: [], anims: [] };
+});
+function sizeNote(n) {
+  const w = n.el.offsetWidth, h = n.el.offsetHeight, P = 2 * (w - 1 + h - 1);
+  for (const r of n.rects) { r.setAttribute('x', .5); r.setAttribute('y', .5); r.setAttribute('width', w - 1); r.setAttribute('height', h - 1); }
+  n.el.style.setProperty('--P', P + 'px');
+  // l'icône apparaît d'abord au centre de l'encart, puis glisse à sa place
+  const ib = n.ico.offsetLeft + n.ico.offsetWidth / 2;
+  n.el.style.setProperty('--cx', Math.round(w / 2 - ib) + 'px');
+  return P;
+}
+function showNote(n) {
+  n.on = true; n.timers.forEach(clearTimeout); n.anims.forEach((a) => a.cancel()); n.anims = [];
+  const P = sizeNote(n);
+  void n.el.offsetWidth;
+  n.el.classList.add('on');
+  // étoile filante : trois traits superposés (magenta, bleu, vert) dont la tête fait le tour une seule fois
+  const comet = [[.2, .4], [.1, .7], [.04, 1]];
+  n.rects.slice(1).forEach((r, k) => {
+    const L = P * comet[k][0];
+    r.style.strokeDasharray = `${L}px ${P}px`;
+    if (r.animate && !reduced) n.anims.push(r.animate([
+      { strokeDashoffset: `${L}px`, opacity: 0 }, { opacity: comet[k][1], offset: .08 }, { opacity: comet[k][1], offset: .86 }, { strokeDashoffset: `${L - P}px`, opacity: 0 },
+    ], { duration: 1300, easing: 'cubic-bezier(.65,0,.35,1)', fill: 'forwards' }));
+  });
+  n.timers.push(setTimeout(() => n.el.classList.add('slid'), 1050));
+}
+function hideNote(n) {
+  n.on = false; n.timers.forEach(clearTimeout); n.anims.forEach((a) => a.cancel()); n.anims = [];
+  n.el.classList.remove('slid');
+  n.timers.push(setTimeout(() => n.el.classList.remove('on'), 380));
+}
+const cueEls = [...document.querySelectorAll('.cue')];
+let lastAct = 0;
+
 const railLinks = [...document.querySelectorAll('.rail a')];
 const rail = $('.rail');
 const goTo = (sv, smooth = true) => scrollTo({ top: sv * vh, behavior: smooth && !reduced ? 'smooth' : 'auto' });
@@ -144,6 +182,26 @@ function placeChapters() {
     if (dmid < best) { best = dmid; active = i; }
   }
   railLinks.forEach((a, i) => a.classList.toggle('on', i === active));
+  // note : apparaît à l'interaction, disparaît 3 s après que le pointeur a quitté l'élément
+  const now = performance.now();
+  let cue = null;
+  for (let i = 0; i < chaps.length; i++) {
+    const n = notes[i]; if (!n) continue;
+    const st = chapState[i];
+    if (!st.in) { if (n.on) hideNote(n); continue; }
+    const c = world.cues(i);
+    if (i === active) cue = c;
+    if (c.act) { n.last = now; lastAct = now; if (!n.on) showNote(n); }
+    else if (n.on && now - n.last > 3000) hideNote(n);
+  }
+  // halos : seulement quand l'écran est posé et que l'on n'interagit pas
+  const showCue = cue && active >= 0 && chapState[active].in && !(notes[active] && notes[active].on) && now - lastAct > 2500;
+  cueEls.forEach((e, k) => {
+    const p = showCue && cue.pts[k % cue.pts.length];
+    const want = !!p && (k < cue.pts.length || cue.pts.length === 1 && k === 0);
+    if (want) e.style.transform = `translate3d(${Math.round(p.x)}px,${Math.round(p.y)}px,0)`;
+    if (want !== !!e.on) { e.classList.toggle('on', want); e.on = want; }
+  });
 }
 
 // ---------- Boucle ----------

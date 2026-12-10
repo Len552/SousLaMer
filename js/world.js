@@ -6,8 +6,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { worldVert, worldFrag, wmOverlayVert, wmOverlayFrag } from './shaders.js?v=40';
-import { LU, Ambient, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, Ticket, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=40';
+import { worldVert, worldFrag, wmOverlayVert, wmOverlayFrag } from './shaders.js?v=41';
+import { LU, Ambient, Clownfish, Anemone, Bubbles, ReefFish, Seahorse, Manta, Jellyfish, Ticket, Snow, TextPlane, smooth, clamp, lerp } from './species.js?v=41';
 
 const C = (h) => new THREE.Color(h);
 // palette imposée et dégradés entre ses couleurs
@@ -796,15 +796,22 @@ export class World {
 
   // éléments interactifs d'un écran : points à l'écran (halos) et interaction en cours (note scientifique)
   cues(i) {
-    const s = this.screens[i], pts = [], v = this.v2 || (this.v2 = new THREE.Vector3());
-    const at = (o, x = 0, y = 0, z = 0) => { o.updateMatrixWorld(); v.set(x, y, z).applyMatrix4(o.matrixWorld).project(this.camera); pts.push({ x: (v.x * .5 + .5) * this.w, y: (-v.y * .5 + .5) * this.h }); };
+    const s = this.screens[i], pts = [], anchors = [], v = this.v2 || (this.v2 = new THREE.Vector3());
+    const proj = (o, x, y, z) => { o.updateMatrixWorld(); v.set(x, y, z).applyMatrix4(o.matrixWorld).project(this.camera); return { x: (v.x * .5 + .5) * this.w, y: (-v.y * .5 + .5) * this.h }; };
+    const at = (o, x = 0, y = 0, z = 0) => pts.push(proj(o, x, y, z));
+    // ancrage de la légende : point du corps + placement de l'encart [décalage x, décalage y, part de largeur, part de hauteur]
+    const anchor = (o, x, y, z, place) => anchors.push(Object.assign(proj(o, x, y, z), { place }));
     let act = s.hover > .45;
     if (s.key === 'clown') { at(this.clownPivot); at(this.anemone.group, -.6, .4, .3); act = act || this.anHit; }
-    else if (s.key === 'horse') { pts.push(this.horseHit(this.horse), this.horseHit(this.horse2)); act = act || this.h2hover > .45; }
-    else if (s.key === 'manta') at(this.mantaHead);
-    else if (s.key === 'jelly') { at(this.jelly.group, 0, -1.6, 0); act = act || this.jPush > .4; }
+    else if (s.key === 'horse') {
+      pts.push(this.horseHit(this.horse), this.horseHit(this.horse2)); act = act || this.h2hover > .45;
+      // à droite du milieu de la queue, en la chevauchant
+      for (const h of [this.horse, this.horse2]) anchor(h.group, .06, .2, 0, [-18, 0, 0, .5]);
+    }
+    else if (s.key === 'manta') { at(this.mantaHead); anchor(this.manta.group, -.8, 0, -.2, [0, -18, .35, 0]); }   // sous l'aile gauche
+    else if (s.key === 'jelly') { at(this.jelly.group, 0, -1.6, 0); act = act || this.jPush > .4; anchor(this.jelly.group, .9, -3.4, 0, [-40, 0, 0, .4]); }   // bout des tentacules, en bas à droite
     else at(this.ticket.group);
-    return { pts, act };
+    return { pts, act, anchors };
   }
 
   render() {

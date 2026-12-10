@@ -6,7 +6,6 @@
 // Les bulles ne sonnent que lorsque le pointeur en fait naître, au même instant.
 // Chaque animal répond par un petit motif discret quand on le survole.
 const btn = document.querySelector('.snd');
-const lab = btn && btn.querySelector('.snd__t');
 const KEY = 'po-sound';
 let ctx = null, master, bus, echo, waveG, rumbleG, droneG, droneO, on = false, tick = null, shift = 0, nextFx = 0, bubT = 0;
 let nextChord = 0, chordI = 0, nextPhrase = 0, nextCall = 0, nextCurrent = 0, mood = .5, moodT = 0;
@@ -265,7 +264,6 @@ function update() {
 function setLabel() {
   btn.setAttribute('aria-pressed', on ? 'true' : 'false');
   btn.setAttribute('aria-label', on ? 'Couper le son' : 'Activer le son');
-  lab.textContent = on ? 'Son activé' : 'Activer le son';
   btn.classList.toggle('on', on);
 }
 async function start() {

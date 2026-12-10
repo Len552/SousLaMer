@@ -1,4 +1,4 @@
-import { World, SCREENS } from './world.js?v=40';
+import { World, SCREENS } from './world.js?v=41';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -103,11 +103,12 @@ function showNote(n, c) {
   let best = 1e9; c.pts.forEach((p, k) => { const d = Math.hypot(p.x - ptr.x, p.y - ptr.y); if (d < best) { best = d; n.k = k; } });
   const p = c.pts[n.k];
   n.H = Math.max(56, 41 + n.txt.offsetHeight + 16);
+  if (c.anchors && c.anchors[n.k]) n.side = 1;
   n.el.style.setProperty('--w', n.W + 'px'); n.el.style.setProperty('--h', n.H + 'px');
   // de préférence du côté opposé au texte du chapitre, sinon là où il y a la place
   const pref = chaps[+n.el.dataset.i].dataset.align === 'right' ? -1 : 1, room = (sd) => sd > 0 ? p.x + 110 + n.W < innerWidth - RM : p.x - 110 - n.W > 24;
   // pas la place de ce côté : on reste du même côté mais au-dessus du sujet (jamais sur le texte)
-  n.side = pref; n.lift = room(pref) ? 0 : 1;
+  if (!(c.anchors && c.anchors[n.k])) { n.side = pref; n.lift = room(pref) ? 0 : 1; }
   n.el.classList.toggle('right', n.side < 0);
   n.fresh = true; placeNote(n, c);
   void n.el.offsetWidth;
@@ -121,9 +122,16 @@ function hideNote(n) {
 }
 // l'encart suit doucement l'animal
 function placeNote(n, c) {
+  const a = c.anchors && (c.anchors[n.k] || c.anchors[0]);
   const p = c.pts[n.k] || c.pts[0]; if (!p) return;
-  let tx = p.x + n.side * 110, ty = p.y - 130 - n.lift * 100;
-  tx = n.side > 0 ? Math.min(tx, innerWidth - n.W - RM) : Math.max(tx, n.W + 24);
+  let tx, ty;
+  if (a) {   // encart posé sur une partie précise de l'animal
+    const [ox, oy, ax, ay] = a.place;
+    tx = clamp(a.x - ax * n.W + ox, 24, innerWidth - n.W - RM); ty = a.y - ay * n.H + oy;
+  } else {
+    tx = p.x + n.side * 110; ty = p.y - 130 - n.lift * 100;
+    tx = n.side > 0 ? Math.min(tx, innerWidth - n.W - RM) : Math.max(tx, n.W + 24);
+  }
   ty = clamp(ty, 84, innerHeight - n.H - 72);
   if (n.fresh) { n.x = tx; n.y = ty; n.fresh = false; } else { n.x = lerp(n.x, tx, .12); n.y = lerp(n.y, ty, .12); }
   n.el.style.transform = `translate3d(${Math.round(n.x)}px,${Math.round(n.y)}px,0)`;

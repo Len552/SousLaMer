@@ -273,7 +273,7 @@ body.revealed .hero__sub{opacity:1;filter:none}
 
 
 /* ---------- Infos pratiques ---------- */
-.infos{position:relative;z-index:3;min-height:100vh;padding:160px var(--pad) 48px;display:flex}
+.infos{position:relative;z-index:3;min-height:100vh;padding:clamp(96px,14vh,160px) var(--pad) 112px;display:flex}
 .infos-in{width:100%;max-width:1280px;margin:0 auto;display:flex;flex-direction:column}
 .kicker{font-size:12px;font-weight:500;letter-spacing:.16em;text-transform:uppercase;color:var(--lime);margin-bottom:16px}
 .infos h2{font-size:64px;line-height:1.0;font-weight:700;letter-spacing:-.03em;max-width:12ch;margin-bottom:40px}
@@ -337,8 +337,10 @@ body.hover-ticket{cursor:pointer}
 .no-gl .chap{position:static;visibility:visible;width:auto;margin:0 0 40vh}.no-gl .chap .eyebrow,.no-gl .panel__lead,.no-gl .actions{opacity:1;transform:none;filter:none}.no-gl .notes{display:none}.no-gl .eyebrow{position:static;margin-bottom:16px}.no-gl .panel{margin-top:16px}
 
 /* Bouton son : pastille de verre discrète en bas à gauche */
-.snd{position:fixed;z-index:6;left:var(--pad);bottom:16px;display:flex;align-items:center;gap:10px;height:40px;padding:0 18px 0 15px;
-  color:#fff;font:500 11px/1 Inter,sans-serif;letter-spacing:.12em;text-transform:uppercase;cursor:pointer;opacity:.7;transition:opacity .4s,background .4s}
+.snd{position:fixed;z-index:6;left:var(--pad);bottom:16px;display:flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border-radius:50%;
+  color:#fff;cursor:pointer;opacity:.7;transition:opacity .4s,background .4s}
+.snd__off{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.snd.on .snd__off,.snd:not(.on) .snd__eq{display:none}
 .snd:hover,.snd.on{opacity:1}
 .snd:focus-visible{outline:2px solid #B2FF00;outline-offset:3px}
 .snd__eq{display:flex;align-items:flex-end;gap:2.5px;height:14px}
@@ -349,7 +351,7 @@ body.hover-ticket{cursor:pointer}
 .snd.on .snd__eq i:nth-child(4){animation-duration:1.05s;animation-delay:-.2s}
 @keyframes eq{0%{transform:scaleY(.25)}100%{transform:scaleY(1)}}
 body:not(.revealed) .snd{opacity:0;pointer-events:none}
-@media (max-width:600px){.snd{left:16px;bottom:16px;padding:0 14px}.snd__t{display:none}}
+@media (max-width:600px){.snd{left:16px;bottom:16px}}
 @media (prefers-reduced-motion:reduce){.snd.on .snd__eq i{animation:none;transform:scaleY(.7)}}
 
 /* survol des boutons : le contour s'illumine en vert (repris de la première version) */

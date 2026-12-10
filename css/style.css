@@ -313,3 +313,19 @@ body.hover-ticket{cursor:pointer}
 
 @media (prefers-reduced-motion:reduce){.lumi::before,.lumi::after,.hint .ico{animation:none}}
 .no-gl .chap{position:static;visibility:visible;width:auto;margin:0 0 40vh}.no-gl .chap .eyebrow,.no-gl .panel,.no-gl .panel>*{opacity:1;transform:none;filter:none}.no-gl .eyebrow{position:static;margin-bottom:16px}.no-gl .panel{margin-top:16px}
+
+/* Bouton son : pastille de verre discrète en bas à gauche */
+.snd{position:fixed;z-index:6;left:var(--pad);bottom:16px;display:flex;align-items:center;gap:10px;height:40px;padding:0 18px 0 15px;
+  color:#fff;font:500 11px/1 Inter,sans-serif;letter-spacing:.12em;text-transform:uppercase;cursor:pointer;opacity:.7;transition:opacity .4s,background .4s}
+.snd:hover,.snd.on{opacity:1}
+.snd:focus-visible{outline:2px solid #B2FF00;outline-offset:3px}
+.snd__eq{display:flex;align-items:flex-end;gap:2.5px;height:14px}
+.snd__eq i{display:block;width:2px;height:14px;border-radius:1px;background:currentColor;transform:scaleY(.22);transform-origin:bottom;transition:transform .5s var(--ease),background .5s}
+.snd.on .snd__eq i{background:#B2FF00;animation:eq 1.2s ease-in-out infinite alternate}
+.snd.on .snd__eq i:nth-child(2){animation-duration:.9s;animation-delay:-.4s}
+.snd.on .snd__eq i:nth-child(3){animation-duration:1.4s;animation-delay:-.8s}
+.snd.on .snd__eq i:nth-child(4){animation-duration:1.05s;animation-delay:-.2s}
+@keyframes eq{0%{transform:scaleY(.25)}100%{transform:scaleY(1)}}
+body:not(.revealed) .snd{opacity:0;pointer-events:none}
+@media (max-width:600px){.snd{left:16px;bottom:16px;padding:0 14px}.snd__t{display:none}}
+@media (prefers-reduced-motion:reduce){.snd.on .snd__eq i{animation:none;transform:scaleY(.7)}}

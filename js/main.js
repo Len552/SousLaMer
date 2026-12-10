@@ -1,4 +1,4 @@
-import { World, SCREENS } from './world.js?v=31';
+import { World, SCREENS } from './world.js?v=32';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -163,6 +163,7 @@ function frame(now) {
   if (Math.abs(scrollS - y) < .5) scrollS = y;
   const s = scrollS / vh;
   const depth = depthAt(s);
+  window.__depth = depth;   // lu par l'ambiance sonore
 
   // ---- plongée depuis la surface (identique à la première version) ----
   const dive = clamp(s / 0.6);
@@ -170,6 +171,7 @@ function frame(now) {
   const camH = lerp(1.55, -1.8, e) + (reduced ? 0 : Math.sin(time * 0.6) * 0.04 * (1 - e));
   const lookUp = smooth(0.5, 1, dive) * (1 - smooth(0.62, 1.05, s));
   const pitch = lerp(-0.035, 0.62, lookUp);
+  window.__under = camH < -0.35;
   root.style.setProperty('--hero', (1 - smooth(0.05, 0.4, dive)).toFixed(3));
   // ouverture après l'écran de chargement : la scène se rapproche, les bandes cinéma se posent
   const ra = window.__revealAt;

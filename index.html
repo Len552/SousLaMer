@@ -6,20 +6,20 @@
 <title>Planète Océan — immersion vers les profondeurs</title>
 <meta name="description" content="Planète Océan, une exposition immersive : un voyage entre émerveillement et découverte au cœur des océans.">
 <meta name="theme-color" content="#010310">
-<link rel="modulepreload" href="vendor/three.custom.min.js?v=31">
+<link rel="modulepreload" href="vendor/three.custom.min.js?v=32">
 <link rel="preload" href="assets/fonts/inter-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/inter-latin-300-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/inter-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/style.css?v=31">
+<link rel="stylesheet" href="css/style.css?v=32">
 <script type="importmap">
   { "imports": {
-    "three": "./vendor/three.custom.min.js?v=31",
-    "three/addons/postprocessing/EffectComposer.js": "./vendor/three.custom.min.js?v=31",
-    "three/addons/postprocessing/RenderPass.js": "./vendor/three.custom.min.js?v=31",
-    "three/addons/postprocessing/UnrealBloomPass.js": "./vendor/three.custom.min.js?v=31",
-    "three/addons/postprocessing/ShaderPass.js": "./vendor/three.custom.min.js?v=31",
-    "three/addons/postprocessing/OutputPass.js": "./vendor/three.custom.min.js?v=31",
-    "three/addons/utils/BufferGeometryUtils.js": "./vendor/three.custom.min.js?v=31"
+    "three": "./vendor/three.custom.min.js?v=32",
+    "three/addons/postprocessing/EffectComposer.js": "./vendor/three.custom.min.js?v=32",
+    "three/addons/postprocessing/RenderPass.js": "./vendor/three.custom.min.js?v=32",
+    "three/addons/postprocessing/UnrealBloomPass.js": "./vendor/three.custom.min.js?v=32",
+    "three/addons/postprocessing/ShaderPass.js": "./vendor/three.custom.min.js?v=32",
+    "three/addons/postprocessing/OutputPass.js": "./vendor/three.custom.min.js?v=32",
+    "three/addons/utils/BufferGeometryUtils.js": "./vendor/three.custom.min.js?v=32"
   } }
 </script>
 </head>
@@ -265,6 +265,9 @@
   addEventListener('unhandledrejection',function(e){show(String(e.reason&&e.reason.message||e.reason));});
 })();
 </script>
-<script type="module" src="js/main.js?v=31"></script>
+<!-- Ambiance sonore originale générée par le navigateur -->
+<button class="snd glass" type="button" aria-pressed="false" aria-label="Activer le son"><span class="snd__eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="snd__t">Activer le son</span></button>
+<script type="module" src="js/main.js?v=32"></script>
+<script type="module" src="js/sound.js?v=32"></script>
 </body>
 </html>

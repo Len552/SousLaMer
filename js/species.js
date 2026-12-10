@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LIB } from './shaders.js?v=43';
+import { LIB } from './shaders.js?v=44';
 
 // ======================================================================
 //  Espèces modélisées en code : géométries procédurales + shaders sur mesure.
@@ -1499,10 +1499,11 @@ export class TextPlane {
     this.tex.generateMipmaps = true; this.tex.minFilter = THREE.LinearMipmapLinearFilter;
     this.U = { uMap: { value: this.tex }, uOpacity: { value: 1 }, uWater: { value: .2 }, uFogCol: LU.uFogCol, uTint: { value: new THREE.Color(1, 1, 1) } };
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
-      uniforms: this.U, vertexShader: TEXT_VS, fragmentShader: TEXT_FS, transparent: true, depthWrite: false,
+      uniforms: this.U, vertexShader: TEXT_VS, fragmentShader: TEXT_FS, transparent: true, depthWrite: false, depthTest: false,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     }));
-    this.mesh.renderOrder = -1;
+    // dessiné par-dessus les animaux : un titre n'est jamais masqué par la raie ou l'anémone
+    this.mesh.renderOrder = 8;
     this.mesh.frustumCulled = false;
   }
   // dessine pour une échelle (px CSS) et un ratio de pixels donnés ; renvoie la taille CSS
@@ -1510,9 +1511,12 @@ export class TextPlane {
     const K = dpr * 1.5, k = scale * K;
     const g = this.cv.getContext('2d');
     // découpe en lignes selon la largeur disponible
+    // l'approche est réglée avant chaque mesure : une valeur restée d'un tracé précédent (autre échelle)
+    // fausserait la largeur et couperait le début ou la fin du titre
+    const ls = (w, px) => `${(w >= 700 ? -0.03 : -0.01) * px * k}px`;
     const out = [];
     for (const [txt, w, px] of this.lines) {
-      g.font = `${w} ${px * k}px Inter, sans-serif`;
+      g.font = `${w} ${px * k}px Inter, sans-serif`; g.letterSpacing = ls(w, px);
       const words = txt.split(' '); let cur = '';
       for (const wd of words) {
         const test = cur ? cur + ' ' + wd : wd;
@@ -1521,7 +1525,7 @@ export class TextPlane {
       out.push([cur, w, px]);
     }
     let Wd = 0, Hd = 0;
-    for (const [t, w, px] of out) { g.font = `${w} ${px * k}px Inter, sans-serif`; Wd = Math.max(Wd, g.measureText(t).width); Hd += px * k * this.lh; }
+    for (const [t, w, px] of out) { g.font = `${w} ${px * k}px Inter, sans-serif`; g.letterSpacing = ls(w, px); Wd = Math.max(Wd, g.measureText(t).width); Hd += px * k * this.lh; }
     const pad = 8 * k;
     this.cv.width = Math.ceil(Wd + pad * 2); this.cv.height = Math.ceil(Hd + pad * 2);
     g.clearRect(0, 0, this.cv.width, this.cv.height);
@@ -1529,7 +1533,7 @@ export class TextPlane {
     let y = pad;
     for (const [t, w, px] of out) {
       g.font = `${w} ${px * k}px Inter, sans-serif`;
-      g.letterSpacing = `${(w >= 700 ? -0.03 : -0.01) * px * k}px`;
+      g.letterSpacing = ls(w, px);
       y += px * k * this.lh;
       const x = this.align === 'right' ? this.cv.width - pad : pad;
       g.textAlign = this.align;

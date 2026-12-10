@@ -1,4 +1,4 @@
-import { World, SCREENS } from './world.js?v=39';
+import { World, SCREENS } from './world.js?v=40';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -102,7 +102,7 @@ function showNote(n, c) {
   // point d'ancrage : l'élément le plus proche du pointeur ; l'encart se place du côté où il a la place
   let best = 1e9; c.pts.forEach((p, k) => { const d = Math.hypot(p.x - ptr.x, p.y - ptr.y); if (d < best) { best = d; n.k = k; } });
   const p = c.pts[n.k];
-  n.H = Math.max(56, 51 + n.txt.offsetHeight + 16);
+  n.H = Math.max(56, 41 + n.txt.offsetHeight + 16);
   n.el.style.setProperty('--w', n.W + 'px'); n.el.style.setProperty('--h', n.H + 'px');
   // de préférence du côté opposé au texte du chapitre, sinon là où il y a la place
   const pref = chaps[+n.el.dataset.i].dataset.align === 'right' ? -1 : 1, room = (sd) => sd > 0 ? p.x + 110 + n.W < innerWidth - RM : p.x - 110 - n.W > 24;
@@ -117,7 +117,7 @@ function showNote(n, c) {
 function hideNote(n) {
   n.on = false; n.t.forEach(clearTimeout); n.t = [];
   n.el.classList.remove('open');
-  n.t.push(setTimeout(() => n.el.classList.remove('on'), 160));
+  n.t.push(setTimeout(() => n.el.classList.remove('on'), 300));
 }
 // l'encart suit doucement l'animal
 function placeNote(n, c) {
@@ -186,7 +186,7 @@ function placeChapters() {
   }
   railLinks.forEach((a, i) => a.classList.toggle('on', i === active));
   window.__scene = active;   // lu par l'ambiance sonore
-  // note : apparaît à l'interaction, disparaît 1 s après que le pointeur a quitté l'élément
+  // note : apparaît à l'interaction, disparaît dès que le pointeur quitte l'élément
   const now = performance.now();
   let cue = null;
   for (let i = 0; i < chaps.length; i++) {
@@ -200,7 +200,7 @@ function placeChapters() {
     if (c.act) lastAct = now;
     if (!n) continue;
     if (c.act) { n.last = now; lastAct = now; if (!n.on) showNote(n, c); }
-    else if (n.on && now - n.last > 1000) hideNote(n);
+    else if (n.on && now - n.last > 120) hideNote(n);   // se referme dès que le pointeur quitte l'animal
     if (n.on || n.el.classList.contains('on')) placeNote(n, c);
   }
   // halos : seulement quand l'écran est posé et que l'on n'interagit pas

@@ -1,4 +1,4 @@
-import { World, SCREENS } from './world.js?v=35';
+import { World, SCREENS } from './world.js?v=36';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -94,7 +94,7 @@ const chapState = chaps.map(() => ({ x: -1, y: -1, th: -1, vis: false, in: false
 // ---------- Notes scientifiques : à côté de l'animal avec lequel on interagit ----------
 const notes = chaps.map((_, i) => {
   const el = document.querySelector(`.note[data-i="${i}"]`);
-  return el && { el, txt: el.querySelector('.note__txt'), lead: el.querySelector('.note__lead'), on: false, last: 0, k: 0, x: 0, y: 0, W: 334, H: 90, side: 1, lift: 0, t: [] };
+  return el && { el, txt: el.querySelector('.note__v'), on: false, last: 0, k: 0, x: 0, y: 0, W: 334, H: 90, side: 1, lift: 0, t: [] };
 });
 const RM = innerWidth > 1100 ? 110 : 24;   // marge droite : le rail de profondeur
 function showNote(n, c) {
@@ -102,7 +102,7 @@ function showNote(n, c) {
   // point d'ancrage : l'élément le plus proche du pointeur ; l'encart se place du côté où il a la place
   let best = 1e9; c.pts.forEach((p, k) => { const d = Math.hypot(p.x - ptr.x, p.y - ptr.y); if (d < best) { best = d; n.k = k; } });
   const p = c.pts[n.k];
-  n.H = Math.max(56, n.txt.offsetHeight + 30);
+  n.H = Math.max(56, 51 + n.txt.offsetHeight + 16);
   n.el.style.setProperty('--w', n.W + 'px'); n.el.style.setProperty('--h', n.H + 'px');
   // de préférence du côté opposé au texte du chapitre, sinon là où il y a la place
   const pref = chaps[+n.el.dataset.i].dataset.align === 'right' ? -1 : 1, room = (sd) => sd > 0 ? p.x + 110 + n.W < innerWidth - RM : p.x - 110 - n.W > 24;
@@ -119,7 +119,7 @@ function hideNote(n) {
   n.el.classList.remove('open');
   n.t.push(setTimeout(() => n.el.classList.remove('on'), 300));
 }
-// l'encart suit doucement l'animal ; un trait fin le relie au point d'ancrage
+// l'encart suit doucement l'animal
 function placeNote(n, c) {
   const p = c.pts[n.k] || c.pts[0]; if (!p) return;
   let tx = p.x + n.side * 110, ty = p.y - 130 - n.lift * 100;
@@ -127,13 +127,10 @@ function placeNote(n, c) {
   ty = clamp(ty, 84, innerHeight - n.H - 72);
   if (n.fresh) { n.x = tx; n.y = ty; n.fresh = false; } else { n.x = lerp(n.x, tx, .12); n.y = lerp(n.y, ty, .12); }
   n.el.style.transform = `translate3d(${Math.round(n.x)}px,${Math.round(n.y)}px,0)`;
-  const dx = p.x - n.x, dy = p.y - n.y, ex = 0, ey = 28;
-  const len = Math.max(0, Math.hypot(ex - dx, ey - dy) - 2), ang = Math.atan2(ey - dy, ex - dx) * 180 / Math.PI;
-  n.lead.style.left = dx + 'px'; n.lead.style.top = dy + 'px';
-  n.lead.style.setProperty('--len', len + 'px'); n.lead.style.setProperty('--ang', ang + 'deg');
 }
 const cueEls = [...document.querySelectorAll('.cue')];
 let lastAct = 0;
+const prevAct = chaps.map(() => false);
 
 const railLinks = [...document.querySelectorAll('.rail a')];
 const rail = $('.rail');
@@ -192,11 +189,15 @@ function placeChapters() {
   const now = performance.now();
   let cue = null;
   for (let i = 0; i < chaps.length; i++) {
-    const n = notes[i]; if (!n) continue;
-    const st = chapState[i];
-    if (!st.in) { if (n.on) hideNote(n); continue; }
+    const n = notes[i], st = chapState[i];
+    if (!st.in) { if (n && n.on) hideNote(n); prevAct[i] = false; continue; }
     const c = world.cues(i);
     if (i === active) cue = c;
+    // petit motif sonore au début de chaque interaction
+    if (c.act && !prevAct[i] && window.__oceanSound) window.__oceanSound.hover(i);
+    prevAct[i] = c.act;
+    if (c.act) lastAct = now;
+    if (!n) continue;
     if (c.act) { n.last = now; lastAct = now; if (!n.on) showNote(n, c); }
     else if (n.on && now - n.last > 3000) hideNote(n);
     if (n.on || n.el.classList.contains('on')) placeNote(n, c);

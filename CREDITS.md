@@ -6,7 +6,7 @@ Tout le visuel est généré par le code de ce dépôt. Le site ne contient aucu
 - **Poisson-clown, anémone, hippocampe, branche de gorgone, raie manta, méduse, billet, éléments bioluminescents, particules** : géométries et matières procédurales originales (`js/species.js`).
 - **Pictogrammes d’interface** : dessinés à la main en SVG pour ce projet (`index.html`), aucune bibliothèque d’icônes tierce.
 - **Titre « PLANÈTE OCÉAN » et billet** : composés en Inter.
-- **Ambiance sonore** : composition originale générée en direct par le navigateur (Web Audio, `js/sound.js`) : nappe, houle, grondement, bulles et appels lointains. Aucun fichier audio, aucun morceau ni échantillon extérieur.
+- **Ambiance sonore** : composition originale générée en direct par le navigateur (Web Audio, `js/sound.js`) : nappes aux harmonies aléatoires, notes cristallines en échos, courants, houle, grondement, bulles, appels lointains et petits motifs au survol des animaux. Aucun fichier audio, aucun morceau ni échantillon extérieur.
 
 ## Bibliothèque
 three.js (r170), © 2010-2024 three.js authors, licence MIT. Copie locale dans `vendor/three.custom.min.js` : seules les parties utilisées par le site (moteur, post-production, BufferGeometryUtils), regroupées et minifiées avec esbuild.
